@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 /** Smart constructors keeping [Expr] in canonical form. */
 
-internal var squareFactorPuller: ((Expr, Expr) -> Expr?)? = null
+internal var squareFactorPuller: ((Expr, Expr) -> Expr?)? = ::pullingSquareFactors
 
 internal val Rational.exactSquareRoot: Rational?
     get() {

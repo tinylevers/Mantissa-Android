@@ -13,6 +13,7 @@ data class Evaluation(
     val complexApproximation: ComplexDecimal? = null,
     val approximationError: MathError? = null,
     val isAntiderivative: Boolean = false,
+    val otherForms: List<ExpressionForm> = emptyList(),
 )
 
 /** Typed failure reasons returned by [Calculator]. */
@@ -55,7 +56,8 @@ class Calculator(
                 } catch (e: MathException) {
                     throw CalculatorException(CalculatorError.Math(e.error))
                 }
-                evaluation(exact)
+                val result = evaluation(exact.trigonometricallyTidied())
+                result.copy(otherForms = result.exact.otherForms())
             }
             is Statement.Relation ->
                 throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
