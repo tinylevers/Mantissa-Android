@@ -1,0 +1,91 @@
+package dev.kosuke.mantissa.core
+
+/** Configuration for [Calculator]. */
+data class CalculatorSettings(
+    val angleUnit: AngleUnit = AngleUnit.Radians,
+    val precision: Int = 50,
+)
+
+/** Result of evaluating a single expression input. */
+data class Evaluation(
+    val exact: Expr,
+    val approximation: BigDecimal? = null,
+    val complexApproximation: ComplexDecimal? = null,
+    val approximationError: MathError? = null,
+    val isAntiderivative: Boolean = false,
+)
+
+/** Typed failure reasons returned by [Calculator]. */
+sealed class CalculatorError {
+    data class Parse(val error: ParseError) : CalculatorError()
+    data class Math(val error: MathError) : CalculatorError()
+    data class Unsupported(val kind: UnsupportedKind) : CalculatorError()
+
+    enum class UnsupportedKind {
+        Equation,
+        System,
+        Matrix,
+    }
+}
+
+class CalculatorException(
+    val error: CalculatorError,
+    message: String = error.toString(),
+) : Exception(message)
+
+/**
+ * Main entry point: text input to canonical exact [Expr] plus high-precision real or complex decimal approximation.
+ */
+class Calculator(
+    val settings: CalculatorSettings = CalculatorSettings(),
+) {
+    fun evaluate(text: String): Evaluation {
+        val statement = try {
+            Parser.parse(text)
+        } catch (e: ParseException) {
+            throw CalculatorException(CalculatorError.Parse(e.error))
+        }
+        return when (statement) {
+            is Statement.Expression -> {
+                if (statement.syntax.involvesMatrix()) {
+                    throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Matrix))
+                }
+                val exact = try {
+                    Builder(angleUnit = settings.angleUnit).build(statement.syntax)
+                } catch (e: MathException) {
+                    throw CalculatorException(CalculatorError.Math(e.error))
+                }
+                evaluation(exact)
+            }
+            is Statement.Relation ->
+                throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
+            is Statement.System ->
+                throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.System))
+        }
+    }
+
+    private fun evaluation(exact: Expr): Evaluation {
+        if (exact.freeSymbols.isNotEmpty() || exact.containsInfinity) {
+            return Evaluation(exact = exact)
+        }
+        return try {
+            Evaluation(exact = exact, approximation = exact.approximation(precision = settings.precision))
+        } catch (e: MathException) {
+            if (e.error == MathError.Domain) {
+                val complex = try {
+                    exact.complexApproximation(precision = settings.precision)
+                } catch (_: MathException) {
+                    null
+                }
+                if (complex != null) {
+                    return if (complex.isReal) {
+                        Evaluation(exact = exact, approximation = complex.real)
+                    } else {
+                        Evaluation(exact = exact, complexApproximation = complex)
+                    }
+                }
+            }
+            Evaluation(exact = exact, approximationError = e.error)
+        }
+    }
+}
