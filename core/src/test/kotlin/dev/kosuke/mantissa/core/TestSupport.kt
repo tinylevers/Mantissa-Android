@@ -1,5 +1,7 @@
 package dev.kosuke.mantissa.core
 
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.fail
 import java.nio.charset.StandardCharsets
 
 /**
@@ -7,6 +9,9 @@ import java.nio.charset.StandardCharsets
  */
 sealed class JsonValue {
     data class Obj(val fields: Map<String, JsonValue>) : JsonValue() {
+        fun requireObj(key: String): Obj =
+            (fields[key] as? Obj) ?: error("Missing object field '$key'")
+
         fun requireString(key: String): String =
             (fields[key] as? Str)?.value ?: error("Missing string field '$key'")
 
@@ -191,4 +196,61 @@ object TestResources {
         val text = stream.use { it.readBytes().toString(StandardCharsets.UTF_8) }
         return MiniJson.parse(text) as JsonValue.Obj
     }
+}
+
+/** Deterministic SplitMix64 generator matching iOS Mantissa's TestSupport.swift. */
+class SplitMix64(var state: ULong) {
+    fun next(): ULong {
+        state += 0x9E37_79B9_7F4A_7C15uL
+        var z = state
+        z = (z xor (z shr 30)) * 0xBF58_476D_1CE4_E5B9uL
+        z = (z xor (z shr 27)) * 0x94D0_49BB_1331_11EBuL
+        return z xor (z shr 31)
+    }
+}
+
+fun randomBigInt(limbCount: Int, generator: SplitMix64): BigInt {
+    var value = BigInt(0)
+    val base = BigInt(4_294_967_296L)
+    repeat(limbCount) {
+        val limb: Long = when (generator.next() % 5uL) {
+            0uL -> 0L
+            1uL -> 0xFFFF_FFFFL
+            2uL -> 0x8000_0000L
+            else -> (generator.next() and 0xFFFF_FFFFuL).toLong()
+        }
+        value = value * base + BigInt(limb)
+    }
+    return value
+}
+
+fun assertMathError(expected: MathError, block: () -> Unit) {
+    try {
+        block()
+        fail<Unit>("Expected MathException($expected) but no exception was thrown")
+    } catch (e: MathException) {
+        assertEquals(expected, e.error, "Expected MathError.$expected but got MathError.${e.error}")
+    }
+}
+
+fun requireDecimal(text: String): BigDecimal =
+    BigDecimal.parse(text) ?: error("Cannot parse BigDecimal: '$text'")
+
+fun parseDecimalOrFraction(text: String, precision: Int = 80): BigDecimal {
+    val slash = text.indexOf('/')
+    if (slash >= 0) {
+        val num = BigInt.parse(text.substring(0, slash)) ?: error("Invalid numerator in '$text'")
+        val den = BigInt.parse(text.substring(slash + 1)) ?: error("Invalid denominator in '$text'")
+        return BigDecimal.fromRational(Rational(num, den), precision)
+    }
+    return requireDecimal(text)
+}
+
+/** Returns true if [actual] and [expected] agree to [digits] significant digits (relative error <= 10^-(digits)). */
+fun decimalsAgree(actual: BigDecimal, expected: BigDecimal, digits: Int = 45): Boolean {
+    if (actual == expected) return true
+    val diff = (actual - expected).magnitude
+    val scale = expected.magnitude
+    if (scale.isZero) return diff <= BigDecimal(BigInt.ONE, -digits)
+    return diff <= scale * BigDecimal(BigInt.ONE, -digits)
 }
