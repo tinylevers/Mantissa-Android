@@ -40,7 +40,9 @@ internal object Presentation {
     }
 
     fun displayOrder(terms: List<Expr>): List<Expr> {
-        val hasUnknowns = terms.any { it.freeSymbols.isNotEmpty() }
+        val allUnknowns = terms.flatMapTo(HashSet()) { it.freeSymbols }
+        val hasUnknowns = allUnknowns.isNotEmpty()
+        val hasMultipleUnknowns = allUnknowns.size > 1
         fun group(term: Expr): Int {
             if (term is Expr.Number) return if (hasUnknowns) 2 else 0
             if (term.freeSymbols.isEmpty()) return if (term.containsImaginaryUnit) 3 else 1
@@ -58,27 +60,28 @@ internal object Presentation {
                 val db = degree(tb)
                 val degCmp = db.compareTo(da)
                 if (degCmp != 0) return@sortedWith degCmp
-                // Monomials have no fractional powers, so ordering non-root terms before root terms
-                // and monomials before non-monomials guarantees a strict weak order for TimSort.
-                val ha = ta.hasRoot
-                val hb = tb.hasRoot
-                if (ha != hb) return@sortedWith ha.compareTo(hb)
-                val ea = monomialPowers(ta)
-                val eb = monomialPowers(tb)
-                val ma = ea == null
-                val mb = eb == null
-                if (ma != mb) return@sortedWith ma.compareTo(mb)
-                if (ea != null && eb != null) {
-                    val names = (ea.keys + eb.keys).sorted()
-                    for (name in names) {
-                        val pa = ea[name] ?: 0
-                        val pb = eb[name] ?: 0
-                        if (pa != pb) return@sortedWith pb.compareTo(pa)
+                // For multivariate sums, ordering monomials before non-monomials guarantees a strict
+                // weak order for TimSort while keeping plain monomials before root terms.
+                // For univariate sums, like-degree monomials are already merged by makeSum, so canonical
+                // index order preserves iOS presentation (e.g. `√(1 - x^2) + x asin(x)`, `-2x ln(x) + 2x + x ln(x)^2`).
+                if (hasMultipleUnknowns) {
+                    val ea = monomialPowers(ta)
+                    val eb = monomialPowers(tb)
+                    val ma = ea == null
+                    val mb = eb == null
+                    if (ma != mb) return@sortedWith ma.compareTo(mb)
+                    if (ea != null && eb != null) {
+                        val names = (ea.keys + eb.keys).sorted()
+                        for (name in names) {
+                            val pa = ea[name] ?: 0
+                            val pb = eb[name] ?: 0
+                            if (pa != pb) return@sortedWith pb.compareTo(pa)
+                        }
+                    } else {
+                        val ka = ta.freeSymbols.sorted().joinToString("")
+                        val kb = tb.freeSymbols.sorted().joinToString("")
+                        if (ka != kb) return@sortedWith ka.compareTo(kb).sign
                     }
-                } else {
-                    val ka = ta.freeSymbols.sorted().joinToString("")
-                    val kb = tb.freeSymbols.sorted().joinToString("")
-                    if (ka != kb) return@sortedWith ka.compareTo(kb).sign
                 }
             } else {
                 val na = splitSign(ta).first

@@ -32,7 +32,7 @@ class Builder(
         }
         is Syntax.Postfix -> postfix(syntax.op, build(syntax.operand))
         is Syntax.Call -> {
-            if (syntax.function.isCalculus) throw MathException(MathError.Unsupported)
+            if (syntax.function.isCalculus) return Calculus(this).evaluate(syntax.function, syntax.arguments)
             val built = syntax.arguments.map { build(it) }
             call(syntax.function, built, syntax.arguments.any { it.mentionsPi })
         }

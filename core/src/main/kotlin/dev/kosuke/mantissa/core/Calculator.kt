@@ -56,8 +56,14 @@ class Calculator(
                 } catch (e: MathException) {
                     throw CalculatorException(CalculatorError.Math(e.error))
                 }
+                val isAntiderivative = statement.syntax is Syntax.Call &&
+                    statement.syntax.function == FunctionName.Int_ &&
+                    statement.syntax.arguments.size <= 2
                 val result = evaluation(exact.trigonometricallyTidied())
-                result.copy(otherForms = result.exact.otherForms())
+                result.copy(
+                    isAntiderivative = isAntiderivative,
+                    otherForms = result.exact.otherForms(),
+                )
             }
             is Statement.Relation ->
                 throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
