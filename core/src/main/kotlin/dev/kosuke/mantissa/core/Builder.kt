@@ -11,11 +11,23 @@ enum class AngleUnit {
  */
 class Builder(
     val angleUnit: AngleUnit = AngleUnit.Radians,
-    val environment: Map<String, Expr> = emptyMap(),
+    val environment: MutableMap<String, Quantity> = LinkedHashMap(),
 ) {
+    val matrixNames: Set<String>
+        get() = environment.entries.mapNotNullTo(LinkedHashSet()) { (name, value) ->
+            if (value is Quantity.MatrixValue) name else null
+        }
+
     fun build(syntax: Syntax): Expr = when (syntax) {
         is Syntax.Number -> Expr.Number(syntax.value)
-        is Syntax.Symbol -> environment[syntax.name] ?: Expr.Symbol(syntax.name)
+        is Syntax.Symbol -> {
+            val bound = environment[syntax.name]
+            when (bound) {
+                null -> Expr.Symbol(syntax.name)
+                is Quantity.Scalar -> bound.expr
+                else -> throw MathException(MathError.Unsupported)
+            }
+        }
         Syntax.Infinity -> throw MathException(MathError.Domain)
         is Syntax.Constant -> Expr.Constant(syntax.constant)
         is Syntax.Negate -> -build(syntax.operand)
@@ -32,9 +44,16 @@ class Builder(
         }
         is Syntax.Postfix -> postfix(syntax.op, build(syntax.operand))
         is Syntax.Call -> {
-            if (syntax.function.isCalculus) return Calculus(this).evaluate(syntax.function, syntax.arguments)
-            val built = syntax.arguments.map { build(it) }
-            call(syntax.function, built, syntax.arguments.any { it.mentionsPi })
+            if (syntax.function.isCalculus) {
+                val innerEnv = LinkedHashMap(environment)
+                val boundVar = (syntax.arguments.getOrNull(1) as? Syntax.Symbol)?.name
+                if (boundVar != null) innerEnv.remove(boundVar)
+                Calculus(Builder(angleUnit = angleUnit, environment = innerEnv))
+                    .evaluate(syntax.function, syntax.arguments)
+            } else {
+                val built = syntax.arguments.map { build(it) }
+                call(syntax.function, built, syntax.arguments.any { it.mentionsPi })
+            }
         }
         is Syntax.Radical -> {
             val value = build(syntax.radicand)
@@ -91,6 +110,24 @@ class Builder(
         FunctionName.Mod, FunctionName.Min, FunctionName.Max, FunctionName.Sign,
         FunctionName.Re, FunctionName.Im, FunctionName.Conj, FunctionName.Arg ->
             derivedCall(function, x)
+        FunctionName.Count, FunctionName.Total, FunctionName.Sumsq, FunctionName.Mean, FunctionName.Median,
+        FunctionName.Range, FunctionName.Variance, FunctionName.Stdev, FunctionName.Varp, FunctionName.Stdevp,
+        FunctionName.Iqr, FunctionName.Quartile, FunctionName.Percentile,
+        FunctionName.Cov, FunctionName.Covp, FunctionName.Corr, FunctionName.Slope, FunctionName.Intercept ->
+            statisticsCall(function, scalars = x)
+        FunctionName.Binompdf, FunctionName.Binomcdf, FunctionName.Binominv,
+        FunctionName.Poissonpdf, FunctionName.Poissoncdf, FunctionName.Poissoninv,
+        FunctionName.Geompdf, FunctionName.Geomcdf, FunctionName.Geominv,
+        FunctionName.Hyperpdf, FunctionName.Hypercdf,
+        FunctionName.Uniformpdf, FunctionName.Uniformcdf, FunctionName.Uniforminv,
+        FunctionName.Exponentialpdf, FunctionName.Exponentialcdf, FunctionName.Exponentialinv ->
+            Distributions.evaluate(function, x)
+        FunctionName.Normalpdf, FunctionName.Normalcdf, FunctionName.Normalinv ->
+            Distributions.normal(function, x)
+        FunctionName.Tpdf, FunctionName.Tcdf, FunctionName.Tinv,
+        FunctionName.Chisqpdf, FunctionName.Chisqcdf, FunctionName.Chisqinv,
+        FunctionName.Fpdf, FunctionName.Fcdf, FunctionName.Finv ->
+            Distributions.continuous(function, x)
         FunctionName.Erf, FunctionName.Erfc, FunctionName.Probit,
         FunctionName.Gamma, FunctionName.Gammainc, FunctionName.Gammaincinv,
         FunctionName.Betainc, FunctionName.Betaincinv ->

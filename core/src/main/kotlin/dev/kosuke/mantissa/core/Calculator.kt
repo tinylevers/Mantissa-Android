@@ -34,13 +34,28 @@ class CalculatorException(
     message: String = error.toString(),
 ) : Exception(message)
 
+/** What an input comes to: a number/expression, a matrix, a multi-line worksheet, or a statistics/regression report. */
+sealed class Computation {
+    data class Number(val evaluation: Evaluation) : Computation()
+    data class MatrixValue(val matrix: Matrix) : Computation()
+    data class Lines(val lines: List<WorkedLine>) : Computation()
+    data class ReportValue(val report: Report) : Computation()
+}
+
 /**
- * Main entry point: text input to canonical exact [Expr] plus high-precision real or complex decimal approximation.
+ * Main entry point: text input to canonical exact [Expr] (or [Matrix], worksheet lines, or [Report]) plus
+ * high-precision real or complex decimal approximation.
  */
 class Calculator(
     val settings: CalculatorSettings = CalculatorSettings(),
 ) {
-    fun evaluate(text: String): Evaluation {
+    fun evaluate(text: String): Evaluation = when (val result = compute(text)) {
+        is Computation.Number -> result.evaluation
+        is Computation.MatrixValue, is Computation.Lines, is Computation.ReportValue ->
+            throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Matrix))
+    }
+
+    fun compute(text: String): Computation {
         val statement = try {
             Parser.parse(text)
         } catch (e: ParseException) {
@@ -48,27 +63,35 @@ class Calculator(
         }
         return when (statement) {
             is Statement.Expression -> {
-                if (statement.syntax.involvesMatrix()) {
-                    throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Matrix))
-                }
-                val exact = try {
-                    Builder(angleUnit = settings.angleUnit).build(statement.syntax)
+                val value = try {
+                    Builder(angleUnit = settings.angleUnit).value(statement.syntax)
                 } catch (e: MathException) {
                     throw CalculatorException(CalculatorError.Math(e.error))
+                }
+                val exact = when (value) {
+                    is Quantity.MatrixValue -> return Computation.MatrixValue(value.matrix.mapped { it.trigonometricallyTidied() })
+                    is Quantity.ReportValue -> return Computation.ReportValue(value.report)
+                    is Quantity.Scalar -> value.expr
                 }
                 val isAntiderivative = statement.syntax is Syntax.Call &&
                     statement.syntax.function == FunctionName.Int_ &&
                     statement.syntax.arguments.size <= 2
                 val result = evaluation(exact.trigonometricallyTidied())
-                result.copy(
-                    isAntiderivative = isAntiderivative,
-                    otherForms = result.exact.otherForms(),
+                Computation.Number(
+                    result.copy(
+                        isAntiderivative = isAntiderivative,
+                        otherForms = result.exact.otherForms(),
+                    ),
                 )
             }
-            is Statement.Relation ->
+            is Statement.Relation -> {
+                if (statement.involvesMatrix) return Computation.Lines(worksheet(statement))
                 throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
-            is Statement.System ->
+            }
+            is Statement.System -> {
+                if (statement.involvesMatrix) return Computation.Lines(worksheet(statement))
                 throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.System))
+            }
         }
     }
 
