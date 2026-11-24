@@ -1,0 +1,285 @@
+package dev.kosuke.mantissa.core
+
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/** A notable feature on a graph: root, axis intercept, local extremum, or intersection. */
+data class PlotPoint(
+    val kind: Kind,
+    val x: Double,
+    val y: Double,
+    val functionIndex: Int,
+) {
+    enum class Kind {
+        Root,
+        XIntercept,
+        YIntercept,
+        Minimum,
+        Maximum,
+        Intersection,
+    }
+}
+
+/**
+ * Numerical root, intercept, local extremum, and intersection finder for plotted functions and relations.
+ */
+object PlotAnalysis {
+    private val GOLDEN_RATIO: Double = (sqrt(5.0) - 1.0) / 2.0
+
+    fun points(
+        functions: List<PlotFunction>,
+        from: Double,
+        to: Double,
+        samples: Int = 2000,
+    ): List<PlotPoint> {
+        if (!from.isFinite() || !to.isFinite() || from > to) return emptyList()
+        val points = ArrayList<PlotPoint>()
+        val sampled = functions.map { function -> samplesOf(function.evaluate, from = from, to = to, count = samples) }
+
+        functions.forEachIndexed { index, function ->
+            val f = function.evaluate
+            val data = sampled[index]
+            val roots = rootsOf(f, data)
+            for (root in roots) {
+                points.add(PlotPoint(kind = PlotPoint.Kind.Root, x = root, y = 0.0, functionIndex = index))
+            }
+
+            for (extremum in extremaOf(f, data)) {
+                // An extremum touching the x axis is a root without a sign change (such as x^2 at 0).
+                if (abs(extremum.y) < 1e-9 && roots.none { abs(it - extremum.x) < 1e-6 }) {
+                    points.add(PlotPoint(kind = PlotPoint.Kind.Root, x = extremum.x, y = 0.0, functionIndex = index))
+                }
+                points.add(
+                    PlotPoint(
+                        kind = if (extremum.isMaximum) PlotPoint.Kind.Maximum else PlotPoint.Kind.Minimum,
+                        x = extremum.x,
+                        y = extremum.y,
+                        functionIndex = index,
+                    ),
+                )
+            }
+
+            if (from <= 0.0 && 0.0 <= to) {
+                val y = f(0.0)
+                if (y.isFinite() && roots.none { abs(it) < 1e-9 }) {
+                    points.add(PlotPoint(kind = PlotPoint.Kind.YIntercept, x = 0.0, y = y, functionIndex = index))
+                }
+            }
+        }
+
+        if (functions.size > 1) {
+            for (first in 0 until functions.size) {
+                for (second in (first + 1) until functions.size) {
+                    val f = functions[first].evaluate
+                    val g = functions[second].evaluate
+                    val difference: RealFunction = { x -> f(x) - g(x) }
+                    val data = samplesOf(difference, from = from, to = to, count = samples)
+                    for (x in rootsOf(difference, data)) {
+                        val y = f(x)
+                        if (y.isFinite()) {
+                            points.add(PlotPoint(kind = PlotPoint.Kind.Intersection, x = x, y = y, functionIndex = first))
+                        }
+                    }
+                }
+            }
+        }
+        return points.sortedWith { a, b -> java.lang.Double.compare(a.x, b.x) }
+    }
+
+    fun intercepts(
+        relation: PlotRelation,
+        index: Int,
+        within: Double,
+    ): List<PlotPoint> {
+        if (!within.isFinite() || within < 0.0) return emptyList()
+        val alongX: RealFunction = { x -> relation.evaluate(x, 0.0) }
+        val alongY: RealFunction = { y -> relation.evaluate(0.0, y) }
+        val points = ArrayList<PlotPoint>()
+        for (x in rootsOf(alongX, samplesOf(alongX, from = -within, to = within, count = 2001))) {
+            points.add(PlotPoint(kind = PlotPoint.Kind.XIntercept, x = x, y = 0.0, functionIndex = index))
+        }
+        for (y in rootsOf(alongY, samplesOf(alongY, from = -within, to = within, count = 2001))) {
+            points.add(PlotPoint(kind = PlotPoint.Kind.YIntercept, x = 0.0, y = y, functionIndex = index))
+        }
+        return points
+    }
+
+    fun crossings(
+        functions: List<PlotFunction>,
+        relations: List<PlotRelation>,
+        from: Double,
+        to: Double,
+        samples: Int = 2000,
+    ): List<PlotPoint> {
+        if (!from.isFinite() || !to.isFinite() || from > to) return emptyList()
+        val points = ArrayList<PlotPoint>()
+        functions.forEachIndexed { functionIndex, function ->
+            for (relation in relations) {
+                if (relation.isRegion) continue
+                val along: RealFunction = { x -> relation.evaluate(x, function.evaluate(x)) }
+                for (x in rootsOf(along, samplesOf(along, from = from, to = to, count = samples))) {
+                    val y = function.evaluate(x)
+                    if (y.isFinite()) {
+                        points.add(
+                            PlotPoint(
+                                kind = PlotPoint.Kind.Intersection,
+                                x = x,
+                                y = y,
+                                functionIndex = functionIndex,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        return points
+    }
+
+    private data class Sample(
+        val x: Double,
+        val y: Double,
+    )
+
+    private fun lerp(a: Double, b: Double, t: Double): Double {
+        val span = b - a
+        return if (span.isFinite()) a + span * t else a * (1.0 - t) + b * t
+    }
+
+    private fun samplesOf(f: RealFunction, from: Double, to: Double, count: Int): List<Sample> {
+        val sampleCount = maxOf(count, 2)
+        val denominator = (sampleCount - 1).toDouble()
+        return List(sampleCount) { index ->
+            val x = lerp(from, to, index.toDouble() / denominator)
+            Sample(x = x, y = f(x))
+        }
+    }
+
+    private fun rootsOf(f: RealFunction, data: List<Sample>): List<Double> {
+        val roots = ArrayList<Double>()
+        fun add(x: Double) {
+            if (roots.none { abs(it - x) < 1e-9 * maxOf(1.0, abs(x)) }) {
+                roots.add(x)
+            }
+        }
+        for (index in 0 until data.size - 1) {
+            val p = data[index]
+            val q = data[index + 1]
+            if (!p.y.isFinite() || !q.y.isFinite()) continue
+            if (p.y == 0.0) {
+                add(p.x)
+                continue
+            }
+            if (!((p.y < 0.0 && q.y > 0.0) || (p.y > 0.0 && q.y < 0.0))) continue
+
+            var low = p.x
+            var high = q.x
+            var lowValue = p.y
+            for (iteration in 0 until 200) {
+                val middle = lerp(low, high, 0.5)
+                val value = f(middle)
+                if (!value.isFinite()) break
+                if (value == 0.0) {
+                    low = middle
+                    high = middle
+                    break
+                }
+                if ((value < 0.0) == (lowValue < 0.0)) {
+                    low = middle
+                    lowValue = value
+                } else {
+                    high = middle
+                }
+                if (high - low <= 1e-15 * maxOf(1.0, abs(low))) break
+            }
+            val x = lerp(low, high, 0.5)
+            val y = f(x)
+            // Reject poles where sign changes across an asymptote without values shrinking toward zero.
+            if (y.isFinite() && abs(y) <= 1e-6 * maxOf(abs(p.y), abs(q.y)) + 1e-9) {
+                add(x)
+            }
+        }
+        if (data.isNotEmpty() && data.last().y == 0.0) {
+            add(data.last().x)
+        }
+        return roots
+    }
+
+    private data class Extremum(
+        val x: Double,
+        val y: Double,
+        val isMaximum: Boolean,
+    )
+
+    private fun extremaOf(f: RealFunction, data: List<Sample>): List<Extremum> {
+        val found = ArrayList<Extremum>()
+        if (data.size < 3) return found
+        var previousSign = 0.0
+        var previousStart = 0
+        for (index in 0 until data.size - 1) {
+            val a = data[index]
+            val b = data[index + 1]
+            if (!a.y.isFinite() || !b.y.isFinite()) {
+                previousSign = 0.0
+                continue
+            }
+            val slope = b.y - a.y
+            if (slope == 0.0) continue
+            val sign = if (slope > 0.0) 1.0 else -1.0
+            try {
+                if (previousSign == 0.0 || sign == previousSign) continue
+
+                val isMaximum = previousSign > 0.0
+                val low = data[previousStart].x
+                val high = b.x
+                val x = goldenSection(f, from = low, to = high, maximizing = isMaximum)
+                val y = f(x)
+                if (!y.isFinite() || abs(y) >= 1e12) continue
+
+                // Confirm steadiness in a tiny neighbourhood so poles are not mistaken for extrema.
+                val halfSpan = if ((high - low).isFinite()) (high - low) * 0.5 else (high * 0.5 - low * 0.5)
+                val step = halfSpan * 2e-4
+                val left = f(x - step)
+                val right = f(x + step)
+                val tolerance = 1e-3 * maxOf(1.0, abs(y))
+                if (!left.isFinite() || !right.isFinite() ||
+                    abs(left - y) > tolerance || abs(right - y) > tolerance
+                ) {
+                    continue
+                }
+                if (found.any { abs(it.x - x) < 1e-7 * maxOf(1.0, abs(x)) }) continue
+                found.add(Extremum(x = x, y = y, isMaximum = isMaximum))
+            } finally {
+                previousSign = sign
+                previousStart = index
+            }
+        }
+        return found
+    }
+
+    private fun goldenSection(f: RealFunction, from: Double, to: Double, maximizing: Boolean): Double {
+        var low = from
+        var high = to
+        val sign = if (maximizing) -1.0 else 1.0
+        var c = lerp(high, low, GOLDEN_RATIO)
+        var d = lerp(low, high, GOLDEN_RATIO)
+        var fc = sign * f(c)
+        var fd = sign * f(d)
+        for (iteration in 0 until 200) {
+            if (high - low <= 1e-14 * maxOf(1.0, abs(low))) break
+            if (fc < fd) {
+                high = d
+                d = c
+                fd = fc
+                c = lerp(high, low, GOLDEN_RATIO)
+                fc = sign * f(c)
+            } else {
+                low = c
+                c = d
+                fc = fd
+                d = lerp(low, high, GOLDEN_RATIO)
+                fd = sign * f(d)
+            }
+        }
+        return lerp(low, high, 0.5)
+    }
+}

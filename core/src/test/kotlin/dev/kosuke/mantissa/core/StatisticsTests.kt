@@ -672,6 +672,9 @@ class StatisticsTests {
     @Test
     fun exactContinuous() {
         assertEquals(value("1 - exp(-3/2)"), value("chisqcdf(3, 2)"))
+        val chiPlot = Calculator().plotFunctions("chisqcdf(x, 2)")
+        assertEquals(1, chiPlot.size)
+        assertTrue(abs(chiPlot[0].evaluate(3.0) - (1.0 - kotlin.math.exp(-1.5))) < 1e-14)
         val tail = decimal("chisqcdf(0.001, 30)")
         assertTrue(tail > requireDecimal("2.33e-62") && tail < requireDecimal("2.34e-62"))
         assertEquals(value("1 - exp(-1)*(1 + 1)"), value("chisqcdf(2, 4)"))
@@ -845,5 +848,37 @@ class StatisticsTests {
         assertEquals(CalculatorError.Math(MathError.Domain), failure("mean([[1],[2]], [[3000000000],[1/2]])"))
         assertEquals(CalculatorError.Math(MathError.Unsupported), failure("mean([[x],[2]], [[3000000000],[1]])"))
         assertEquals(CalculatorError.Math(MathError.Overflow), failure("mean([[1],[2]], [[3000000000],[1]])"))
+    }
+
+    @Test
+    fun regressionPlot() {
+        val content = Calculator().plotContent("linreg([[1,2],[2,4],[3,5],[4,4],[5,5]])")
+        assertEquals(5, content.points.size)
+        assertEquals(1, content.functions.size)
+        assertTrue(abs(content.functions[0].evaluate(3.0) - (0.6 * 3.0 + 2.2)) < 1e-12)
+        val window = PlotViewport.fit(content)
+        for (point in content.points) {
+            assertTrue(window.xMin < point.x && point.x < window.xMax && window.yMin < point.y && point.y < window.yMax)
+        }
+        val curve = Calculator().plotContent("expreg([[0,2],[1,6],[2,18]])")
+        assertEquals(3, curve.points.size)
+        assertTrue(abs(curve.functions[0].evaluate(3.0) - 54.0) < 1e-9)
+        assertTrue(Calculator().plotContent("expreg([[0,-2],[1,6]])").isEmpty)
+        assertTrue(Calculator().plotContent("mean(1,2,3)").isEmpty)
+    }
+
+    @Test
+    fun normalPlots() {
+        val bell = Calculator().plotFunctions("normalpdf(x, 1, 2)")
+        assertEquals(1, bell.size)
+        assertTrue(abs(bell[0].evaluate(1.0) - 1.0 / (2.0 * kotlin.math.sqrt(2.0 * kotlin.math.PI))) < 1e-15)
+        val cdf = Calculator().plotFunctions("normalcdf(x)")
+        assertEquals(1, cdf.size)
+        assertTrue(abs(cdf[0].evaluate(0.0) - 0.5) < 1e-15)
+        assertTrue(abs(cdf[0].evaluate(1.96) - 0.9750021048517795) < 1e-14)
+        val quantile = Calculator().plotFunctions("normalinv(x)")
+        assertEquals(1, quantile.size)
+        assertTrue(abs(quantile[0].evaluate(0.975) - 1.959963984540054) < 1e-12)
+        assertTrue(quantile[0].evaluate(1.5).isNaN())
     }
 }

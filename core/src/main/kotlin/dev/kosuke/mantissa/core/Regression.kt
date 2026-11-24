@@ -281,3 +281,39 @@ fun Builder.regression(
         else -> throw MathException(MathError.Unsupported)
     }
 }
+
+/**
+ * Extracts regression scatter points and the fitted curve for plotting, or `null` if [text] is not
+ * a valid regression call.
+ */
+fun Calculator.regressionContent(text: String): PlotContent? {
+    val statement = try {
+        Parser.parse(text)
+    } catch (_: ParseException) {
+        return null
+    }
+    if (statement !is Statement.Expression) return null
+    val call = statement.syntax as? Syntax.Call ?: return null
+    if (!call.function.isRegression) return null
+    val builder = Builder(angleUnit = settings.angleUnit)
+    val (values, written) = try {
+        builder.quantities(call.arguments)
+    } catch (_: MathException) {
+        return null
+    }
+    val reg = try {
+        builder.regression(call.function, values, vectors = written)
+    } catch (_: MathException) {
+        return null
+    }
+    val points = reg.data.xs.zip(reg.data.ys).mapNotNull { (x, y) ->
+        try {
+            val px = x.approximation(precision = 20).doubleValue
+            val py = y.approximation(precision = 20).doubleValue
+            if (px.isFinite() && py.isFinite()) PlotDataPoint(x = px, y = py) else null
+        } catch (_: MathException) {
+            null
+        }
+    }
+    return PlotContent(functions = listOf(PlotFunction(reg.curve)), points = points)
+}
