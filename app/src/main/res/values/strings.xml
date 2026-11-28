@@ -1,4 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mantissa</string>
     <string name="app_tagline">Offline scientific and graphing calculator</string>
+
+    <!-- Top bar & Navigation -->
+    <string name="angle_radians_short">RAD</string>
+    <string name="angle_degrees_short">DEG</string>
+    <string name="angle_unit_label">Angle unit</string>
+    <string name="angle_radians">Radians</string>
+    <string name="angle_degrees">Degrees</string>
+    <string name="keyboard_mode_label">Keyboard mode</string>
+    <string name="mode_standard_chip">STANDARD</string>
+    <string name="mode_matrix_chip">MATRIX</string>
+    <string name="mode_statistics_chip">STAT</string>
+    <string name="mode_standard_title">Standard</string>
+    <string name="mode_matrix_title">Matrices</string>
+    <string name="mode_statistics_title">Statistics and probability</string>
+    <string name="action_history">History</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_done">Done</string>
+    <string name="action_back">Back</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copy_exact">Copy exact</string>
+    <string name="action_copy_decimal">Copy decimal</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_use_answer">Use as input</string>
+    <string name="action_expand_graph">Expand graph</string>
+    <string name="action_close_graph">Close full-screen graph</string>
+    <string name="action_reset_view">Reset view</string>
+
+    <!-- Input & Outcomes -->
+    <string name="input_placeholder">Enter a formula</string>
+    <string name="outcome_incomplete">This isn\'t a complete problem yet.</string>
+    <string name="outcome_no_real_value">Not a real number</string>
+    <string name="outcome_no_solution">No solution</string>
+    <string name="outcome_every_number">Every number</string>
+    <string name="outcome_true">True</string>
+    <string name="outcome_false">False</string>
+    <string name="outcome_for_any_integer">for any integer %1$s</string>
+    <string name="outcome_for_any_real">for any %1$s</string>
+    <string name="outcome_solve_for">Solve for</string>
+    <string name="form_expanded">Expanded</string>
+    <string name="form_factored">Factored</string>
+    <string name="form_simplified">Simplified</string>
+    <string name="form_combined">Combined</string>
+
+    <!-- Errors -->
+    <string name="error_division_by_zero">Cannot divide by zero.</string>
+    <string name="error_no_real_answer">No real answer.</string>
+    <string name="error_sizes_do_not_fit">Matrix sizes do not fit.</string>
+    <string name="error_no_inverse">This matrix has no inverse.</string>
+    <string name="error_too_large">Number is too large to compute.</string>
+    <string name="error_not_supported">Not supported yet.</string>
+    <string name="error_undefined_here">Undefined at this value.</string>
+    <string name="error_does_not_exist">Does not exist.</string>
+    <string name="error_needs_more_data">Needs more data.</string>
+    <string name="error_no_mode">No mode.</string>
+    <string name="error_no_spread">Data has no spread.</string>
+
+    <!-- Statistics & Regression Report Labels -->
+    <string name="report_count">Count</string>
+    <string name="report_mean">Mean</string>
+    <string name="report_total">Total</string>
+    <string name="report_sum_of_squares">Sum of squares</string>
+    <string name="report_sample_deviation">Sample standard deviation</string>
+    <string name="report_population_deviation">Population standard deviation</string>
+    <string name="report_minimum">Smallest value</string>
+    <string name="report_first_quartile">First quartile</string>
+    <string name="report_median">Median</string>
+    <string name="report_third_quartile">Third quartile</string>
+    <string name="report_maximum">Largest value</string>
+    <string name="report_mode">Mode</string>
+    <string name="report_line">Line</string>
+    <string name="report_curve">Curve</string>
+    <string name="report_slope">Slope</string>
+    <string name="report_intercept">Intercept</string>
+    <string name="report_correlation">Correlation r</string>
+    <string name="report_determination">r squared</string>
+
+    <!-- Keyboard pages & control keys -->
+    <string name="page_basic">Basic</string>
+    <string name="page_functions">Functions</string>
+    <string name="page_trigonometry">Trig</string>
+    <string name="page_calculus">Calculus</string>
+    <string name="page_matrix">Matrix</string>
+    <string name="page_statistics">Statistics</string>
+    <string name="page_probability">Probability</string>
+    <string name="page_latin">Latin</string>
+    <string name="page_greek">Greek</string>
+    <string name="page_symbols">Symbols</string>
+
+    <string name="spoken_page_basic">Basic keys</string>
+    <string name="spoken_page_functions">Functions and logarithms</string>
+    <string name="spoken_page_trigonometry">Trigonometry</string>
+    <string name="spoken_page_calculus">Calculus</string>
+    <string name="spoken_page_matrix">Matrices and vectors</string>
+    <string name="spoken_page_statistics">Statistics</string>
+    <string name="spoken_page_probability">Probability distributions</string>
+    <string name="spoken_page_latin">Latin letters</string>
+    <string name="spoken_page_greek">Greek letters</string>
+    <string name="spoken_page_symbols">Symbols</string>
+
+    <string name="key_letters_toggle">abc</string>
+    <string name="key_numbers_toggle">123</string>
+    <string name="key_move_left">Move cursor left</string>
+    <string name="key_move_right">Move cursor right</string>
+    <string name="key_new_line">New line</string>
+    <string name="key_clear_all">Clear all</string>
+    <string name="key_backspace">Delete</string>
+    <string name="key_shift">Shift</string>
+    <string name="key_fraction">Fraction</string>
+    <string name="key_square_root">Square root</string>
+    <string name="key_nth_root">n-th root</string>
+    <string name="key_power">Exponent</string>
+    <string name="key_group">Parentheses</string>
+    <string name="key_absolute">Absolute value</string>
+    <string name="key_logarithm">Logarithm with base</string>
+    <string name="key_add_row">+ row</string>
+    <string name="key_remove_row">− row</string>
+    <string name="key_add_column">+ col</string>
+    <string name="key_remove_column">− col</string>
+    <string name="key_column_data">Column of data</string>
+    <string name="key_table_data">Table of data</string>
+    <string name="key_matrix_2x2">2 by 2 matrix</string>
+    <string name="key_matrix_3x3">3 by 3 matrix</string>
+    <string name="key_vector_2">2-entry vector</string>
+    <string name="key_vector_3">3-entry vector</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_search_placeholder">Search history</string>
+    <string name="history_filter_all">All</string>
+    <string name="history_filter_saved">Saved</string>
+    <string name="history_empty">No calculations yet</string>
+    <string name="history_empty_saved">No saved calculations</string>
+    <string name="history_today">Today</string>
+    <string name="history_yesterday">Yesterday</string>
+    <string name="history_clear_unsaved">Clear unsaved</string>
+    <string name="history_clear_all">Clear all</string>
+    <string name="history_save">Save calculation</string>
+    <string name="history_unsave">Remove from saved</string>
+    <string name="history_delete">Delete calculation</string>
+
+    <!-- Settings & About -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_calculation_section">Calculation</string>
+    <string name="settings_digits_label">Significant digits</string>
+    <string name="settings_digits_value">%1$d digits</string>
+    <string name="settings_keyboard_section">Keyboard</string>
+    <string name="settings_language_section">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_japanese">日本語</string>
+    <string name="settings_about_section">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_offline_note">Works completely offline. No ads, no accounts, no network access.</string>
+    <string name="settings_licence">Licence (GPL-3.0)</string>
+    <string name="settings_third_party">Third-party licences</string>
+    <string name="licence_title">GNU General Public License v3.0</string>
+    <string name="third_party_title">Third-party licences</string>
+
+    <!-- Graph & Graph Accessibility -->
+    <string name="graph_label">Graph</string>
+    <string name="graph_one_curve">Graph with one curve.</string>
+    <string name="graph_many_curves">Graph with %1$s curves.</string>
+    <string name="graph_window">The graph shows x from %1$s to %2$s and y from %3$s to %4$s.</string>
+    <string name="graph_one_data_point">It shows one data point.</string>
+    <string name="graph_many_data_points">It shows %1$s data points.</string>
+    <string name="graph_point_coords">(%1$s, %2$s)</string>
+    <string name="graph_root_at">Root at %1$s.</string>
+    <string name="graph_x_intercept_at">x-intercept at %1$s.</string>
+    <string name="graph_y_intercept_at">y-intercept at %1$s.</string>
+    <string name="graph_minimum_at">Minimum at %1$s.</string>
+    <string name="graph_maximum_at">Maximum at %1$s.</string>
+    <string name="graph_intersection_at">Intersection at %1$s.</string>
+    <string name="graph_action_zoom_in">Zoom in</string>
+    <string name="graph_action_zoom_out">Zoom out</string>
+    <string name="graph_action_pan_left">Pan left</string>
+    <string name="graph_action_pan_right">Pan right</string>
+    <string name="graph_action_pan_up">Pan up</string>
+    <string name="graph_action_pan_down">Pan down</string>
+    <string name="graph_point_root">Root</string>
+    <string name="graph_point_x_intercept">x-intercept</string>
+    <string name="graph_point_y_intercept">y-intercept</string>
+    <string name="graph_point_minimum">Minimum</string>
+    <string name="graph_point_maximum">Maximum</string>
+    <string name="graph_point_intersection">Intersection</string>
 </resources>

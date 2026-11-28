@@ -1,0 +1,67 @@
+package dev.kosuke.mantissa
+
+import dev.kosuke.mantissa.accessibility.GraphAccessibility
+import dev.kosuke.mantissa.core.Calculator
+import dev.kosuke.mantissa.core.plotContent
+import dev.kosuke.mantissa.ui.WindowClass
+import dev.kosuke.mantissa.ui.WindowMetrics
+import dev.kosuke.mantissa.ui.graph.GraphModel
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.Locale
+
+class GraphAccessibilityAndWindowTests {
+    private fun graph(text: String): GraphModel =
+        GraphModel.create(Calculator().plotContent(text))
+
+    @Test
+    fun graphSummaryInEnglishAndJapanese() {
+        val eqSummary = GraphAccessibility.spokenSummary(graph("x^2-5x+6=0"), Locale.ENGLISH)
+        assertTrue(eqSummary.startsWith("Graph with one curve."), eqSummary)
+        assertTrue(eqSummary.contains("The graph shows x from"), eqSummary)
+
+        val parabola = GraphAccessibility.spokenSummary(graph("x^2-5x+6"), Locale.ENGLISH)
+        assertTrue(parabola.contains("(2, 0)"), parabola)
+        assertTrue(parabola.contains("(3, 0)"), parabola)
+        assertTrue(parabola.contains("(0, 6)"), parabola)
+        assertTrue(parabola.contains("Minimum at (2.5, -0.25)"), parabola)
+
+        val pair = GraphAccessibility.spokenSummary(graph("y=x\ny=-x+4"), Locale.ENGLISH)
+        assertTrue(pair.startsWith("Graph with 2 curves."), pair)
+
+        val reg = GraphAccessibility.spokenSummary(graph("linreg([[1,2],[2,4],[3,5],[4,4],[5,5]])"), Locale.ENGLISH)
+        assertTrue(reg.contains("It shows 5 data points."), reg)
+
+        val jaSummary = GraphAccessibility.spokenSummary(graph("x^2-5x+6"), Locale.JAPANESE)
+        assertTrue(jaSummary.startsWith("曲線が 1 本のグラフ．"), jaSummary)
+        assertTrue(jaSummary.contains("極小は (2.5，-0.25)"), jaSummary)
+    }
+
+    @Test
+    fun windowMetricsBreakpointsAndLargeTextFallback() {
+        val phone = WindowMetrics(widthDp = 412f, heightDp = 915f)
+        assertEquals(WindowClass.Compact, phone.kind)
+        assertEquals(1f, phone.contentScale)
+        assertFalse(phone.showsHistoryColumn)
+
+        val tabletPortrait = WindowMetrics(widthDp = 768f, heightDp = 1024f)
+        assertEquals(WindowClass.Regular, tabletPortrait.kind)
+        assertEquals(1.25f, tabletPortrait.contentScale)
+        assertFalse(tabletPortrait.showsHistoryColumn)
+
+        val tabletLandscape = WindowMetrics(widthDp = 1000f, heightDp = 700f)
+        assertEquals(WindowClass.Wide, tabletLandscape.kind)
+        assertFalse(tabletLandscape.showsHistoryColumn)
+
+        val wideDesktop = WindowMetrics(widthDp = 1280f, heightDp = 800f)
+        assertEquals(WindowClass.Wide, wideDesktop.kind)
+        assertTrue(wideDesktop.showsHistoryColumn)
+
+        // Accessibility large font drops the history column so content never hides behind keyboard.
+        val wideLargeText = WindowMetrics(widthDp = 1280f, heightDp = 800f, fontScale = 1.5f)
+        assertTrue(wideLargeText.isLargeText)
+        assertFalse(wideLargeText.showsHistoryColumn)
+    }
+}

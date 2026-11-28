@@ -2,7 +2,8 @@
 
 A free, fully offline scientific and graphing calculator for Android (Kotlin + Jetpack Compose) that gives exact answers, solves equations, and keeps calculation history on-device.
 
-> **Status: In development.** Porting the engine and UI from the iOS app (`kosuke-apps/Mantissa`) to native Android.
+> **Status: M1 feature-complete.** Porting the engine and UI from the iOS app (`kosuke-apps/Mantissa`) to native Android.
+> **iOS Baseline**: `v1.1.1` + `fix/store-readiness` (`ea20f7d`, 2026-11-22, `MARKETING_VERSION: 1.1.1`, `CURRENT_PROJECT_VERSION: 35`).
 
 ## Privacy
 
@@ -13,8 +14,10 @@ Mantissa performs every calculation locally on your device. It has no server, no
 Requires JDK 21 and the Android SDK (`ANDROID_HOME`).
 
 ```bash
-./gradlew :core:test          # Pure Kotlin/JVM engine unit & oracle vector tests
-./gradlew :app:assembleDebug  # Debug APK build
+./gradlew :core:test              # Pure Kotlin/JVM engine unit & oracle vector tests
+./gradlew :app:testDebugUnitTest  # Android app model, history, settings & accessibility tests
+./gradlew :app:assembleDebug      # Debug APK build
+./gradlew :app:lintDebug          # Android lint checks
 ```
 
 ## Licence

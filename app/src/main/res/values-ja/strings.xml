@@ -1,4 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mantissa</string>
     <string name="app_tagline">オフライン関数・グラフ電卓</string>
+
+    <!-- Top bar & Navigation -->
+    <string name="angle_radians_short">RAD</string>
+    <string name="angle_degrees_short">DEG</string>
+    <string name="angle_unit_label">角度の単位</string>
+    <string name="angle_radians">ラジアン</string>
+    <string name="angle_degrees">度</string>
+    <string name="keyboard_mode_label">キーボードモード</string>
+    <string name="mode_standard_chip">標準</string>
+    <string name="mode_matrix_chip">行列</string>
+    <string name="mode_statistics_chip">統計</string>
+    <string name="mode_standard_title">標準</string>
+    <string name="mode_matrix_title">行列・ベクトル</string>
+    <string name="mode_statistics_title">統計・確率</string>
+    <string name="action_history">履歴</string>
+    <string name="action_settings">設定</string>
+    <string name="action_clear">消去</string>
+    <string name="action_done">完了</string>
+    <string name="action_back">戻る</string>
+    <string name="action_copy">コピー</string>
+    <string name="action_copy_exact">厳密値をコピー</string>
+    <string name="action_copy_decimal">小数をコピー</string>
+    <string name="action_paste">貼り付け</string>
+    <string name="action_use_answer">答えを入力に使う</string>
+    <string name="action_expand_graph">グラフを拡大</string>
+    <string name="action_close_graph">全画面グラフを閉じる</string>
+    <string name="action_reset_view">表示をリセット</string>
+
+    <!-- Input & Outcomes -->
+    <string name="input_placeholder">数式を入力</string>
+    <string name="outcome_incomplete">まだ式が完成していません．</string>
+    <string name="outcome_no_real_value">実数ではありません</string>
+    <string name="outcome_no_solution">解なし</string>
+    <string name="outcome_every_number">すべての数</string>
+    <string name="outcome_true">真</string>
+    <string name="outcome_false">偽</string>
+    <string name="outcome_for_any_integer">%1$s は任意の整数</string>
+    <string name="outcome_for_any_real">%1$s は任意の実数</string>
+    <string name="outcome_solve_for">解く変数</string>
+    <string name="form_expanded">展開</string>
+    <string name="form_factored">因数分解</string>
+    <string name="form_simplified">約分・簡約</string>
+    <string name="form_combined">通分</string>
+
+    <!-- Errors -->
+    <string name="error_division_by_zero">0 で割ることはできません．</string>
+    <string name="error_no_real_answer">実数の答えがありません．</string>
+    <string name="error_sizes_do_not_fit">行列のサイズが合いません．</string>
+    <string name="error_no_inverse">逆行列が存在しません．</string>
+    <string name="error_too_large">大きすぎて計算できません．</string>
+    <string name="error_not_supported">まだ対応していません．</string>
+    <string name="error_undefined_here">この値では定義されません．</string>
+    <string name="error_does_not_exist">存在しません．</string>
+    <string name="error_needs_more_data">データが不足しています．</string>
+    <string name="error_no_mode">最頻値がありません．</string>
+    <string name="error_no_spread">データのばらつきがありません．</string>
+
+    <!-- Statistics & Regression Report Labels -->
+    <string name="report_count">データ数</string>
+    <string name="report_mean">平均</string>
+    <string name="report_total">合計</string>
+    <string name="report_sum_of_squares">二乗和</string>
+    <string name="report_sample_deviation">標本標準偏差</string>
+    <string name="report_population_deviation">母標準偏差</string>
+    <string name="report_minimum">最小値</string>
+    <string name="report_first_quartile">第1四分位数</string>
+    <string name="report_median">中央値</string>
+    <string name="report_third_quartile">第3四分位数</string>
+    <string name="report_maximum">最大値</string>
+    <string name="report_mode">最頻値</string>
+    <string name="report_line">回帰直線</string>
+    <string name="report_curve">回帰曲線</string>
+    <string name="report_slope">傾き</string>
+    <string name="report_intercept">切片</string>
+    <string name="report_correlation">相関係数 r</string>
+    <string name="report_determination">決定係数 r²</string>
+
+    <!-- Keyboard pages & control keys -->
+    <string name="page_basic">基本</string>
+    <string name="page_functions">関数</string>
+    <string name="page_trigonometry">三角</string>
+    <string name="page_calculus">微積</string>
+    <string name="page_matrix">行列</string>
+    <string name="page_statistics">統計</string>
+    <string name="page_probability">確率</string>
+    <string name="page_latin">英字</string>
+    <string name="page_greek">ギリシャ</string>
+    <string name="page_symbols">記号</string>
+
+    <string name="spoken_page_basic">基本キー</string>
+    <string name="spoken_page_functions">関数と対数</string>
+    <string name="spoken_page_trigonometry">三角関数</string>
+    <string name="spoken_page_calculus">微積分</string>
+    <string name="spoken_page_matrix">行列とベクトル</string>
+    <string name="spoken_page_statistics">統計</string>
+    <string name="spoken_page_probability">確率分布</string>
+    <string name="spoken_page_latin">英字</string>
+    <string name="spoken_page_greek">ギリシャ文字</string>
+    <string name="spoken_page_symbols">記号</string>
+
+    <string name="key_letters_toggle">abc</string>
+    <string name="key_numbers_toggle">123</string>
+    <string name="key_move_left">カーソルを左へ移動</string>
+    <string name="key_move_right">カーソルを右へ移動</string>
+    <string name="key_new_line">改行</string>
+    <string name="key_clear_all">すべて消去</string>
+    <string name="key_backspace">削除</string>
+    <string name="key_shift">大文字切替</string>
+    <string name="key_fraction">分数</string>
+    <string name="key_square_root">平方根</string>
+    <string name="key_nth_root">n 乗根</string>
+    <string name="key_power">べき乗</string>
+    <string name="key_group">括弧</string>
+    <string name="key_absolute">絶対値</string>
+    <string name="key_logarithm">底つき対数</string>
+    <string name="key_add_row">+ 行</string>
+    <string name="key_remove_row">− 行</string>
+    <string name="key_add_column">+ 列</string>
+    <string name="key_remove_column">− 列</string>
+    <string name="key_column_data">データ列</string>
+    <string name="key_table_data">データ表</string>
+    <string name="key_matrix_2x2">2行2列の行列</string>
+    <string name="key_matrix_3x3">3行3列の行列</string>
+    <string name="key_vector_2">2要素のベクトル</string>
+    <string name="key_vector_3">3要素のベクトル</string>
+
+    <!-- History -->
+    <string name="history_title">履歴</string>
+    <string name="history_search_placeholder">履歴を検索</string>
+    <string name="history_filter_all">すべて</string>
+    <string name="history_filter_saved">保存済み</string>
+    <string name="history_empty">計算履歴はまだありません</string>
+    <string name="history_empty_saved">保存済みの計算はありません</string>
+    <string name="history_today">今日</string>
+    <string name="history_yesterday">昨日</string>
+    <string name="history_clear_unsaved">未保存を消去</string>
+    <string name="history_clear_all">すべて消去</string>
+    <string name="history_save">計算を保存</string>
+    <string name="history_unsave">保存を解除</string>
+    <string name="history_delete">計算を削除</string>
+
+    <!-- Settings & About -->
+    <string name="settings_title">設定</string>
+    <string name="settings_calculation_section">計算</string>
+    <string name="settings_digits_label">有効桁数</string>
+    <string name="settings_digits_value">%1$d 桁</string>
+    <string name="settings_keyboard_section">キーボード</string>
+    <string name="settings_language_section">言語</string>
+    <string name="settings_language_system">システム設定に従う</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_japanese">日本語</string>
+    <string name="settings_about_section">このアプリについて</string>
+    <string name="settings_version">バージョン %1$s</string>
+    <string name="settings_offline_note">完全にオフラインで動作します．広告・アカウント・通信は一切ありません．</string>
+    <string name="settings_licence">ライセンス (GPL-3.0)</string>
+    <string name="settings_third_party">サードパーティライセンス</string>
+    <string name="licence_title">GNU 一般公衆利用許諾書 v3.0</string>
+    <string name="third_party_title">サードパーティライセンス</string>
+
+    <!-- Graph & Graph Accessibility -->
+    <string name="graph_label">グラフ</string>
+    <string name="graph_one_curve">曲線が 1 本のグラフ．</string>
+    <string name="graph_many_curves">曲線が %1$s 本のグラフ．</string>
+    <string name="graph_window">x は %1$s から %2$s，y は %3$s から %4$s を表示しています．</string>
+    <string name="graph_one_data_point">データ点が 1 個あります．</string>
+    <string name="graph_many_data_points">データ点が %1$s 個あります．</string>
+    <string name="graph_point_coords">(%1$s，%2$s)</string>
+    <string name="graph_root_at">零点は %1$s．</string>
+    <string name="graph_x_intercept_at">x 切片は %1$s．</string>
+    <string name="graph_y_intercept_at">y 切片は %1$s．</string>
+    <string name="graph_minimum_at">極小は %1$s．</string>
+    <string name="graph_maximum_at">極大は %1$s．</string>
+    <string name="graph_intersection_at">交点は %1$s．</string>
+    <string name="graph_action_zoom_in">拡大</string>
+    <string name="graph_action_zoom_out">縮小</string>
+    <string name="graph_action_pan_left">左へ移動</string>
+    <string name="graph_action_pan_right">右へ移動</string>
+    <string name="graph_action_pan_up">上へ移動</string>
+    <string name="graph_action_pan_down">下へ移動</string>
+    <string name="graph_point_root">零点</string>
+    <string name="graph_point_x_intercept">x 切片</string>
+    <string name="graph_point_y_intercept">y 切片</string>
+    <string name="graph_point_minimum">極小</string>
+    <string name="graph_point_maximum">極大</string>
+    <string name="graph_point_intersection">交点</string>
 </resources>
