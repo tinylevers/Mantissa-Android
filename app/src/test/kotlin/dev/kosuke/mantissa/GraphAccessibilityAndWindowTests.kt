@@ -63,5 +63,17 @@ class GraphAccessibilityAndWindowTests {
         val wideLargeText = WindowMetrics(widthDp = 1280f, heightDp = 800f, fontScale = 1.5f)
         assertTrue(wideLargeText.isLargeText)
         assertFalse(wideLargeText.showsHistoryColumn)
+
+        // Short landscape phones use side-by-side layout so workspace is never crushed by keyboard.
+        val phoneLandscape = WindowMetrics(widthDp = 914f, heightDp = 411f)
+        assertTrue(phoneLandscape.isShortLandscape)
+        assertEquals(1f, phoneLandscape.contentScale)
+        assertFalse(phoneLandscape.showsHistoryColumn)
+        assertTrue(phoneLandscape.landscapeKeyRowHeight.value in 44f..54f)
+
+        assertFalse(phone.isShortLandscape)
+        assertFalse(tabletPortrait.isShortLandscape)
+        assertFalse(tabletLandscape.isShortLandscape)
+        assertFalse(wideDesktop.isShortLandscape)
     }
 }

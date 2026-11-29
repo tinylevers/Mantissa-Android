@@ -2,6 +2,7 @@ package dev.kosuke.mantissa.model
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import dev.kosuke.mantissa.core.AngleUnit
 
 /**
@@ -74,7 +75,7 @@ class SharedPreferencesSettingsStorage(
         }
         set(value) {
             val stored = if (value == AngleUnit.Degrees) "degrees" else "radians"
-            preferences.edit().putString(KEY_ANGLE_UNIT, stored).apply()
+            preferences.edit { putString(KEY_ANGLE_UNIT, stored) }
         }
 
     override var decimalDigits: Int
@@ -88,19 +89,19 @@ class SharedPreferencesSettingsStorage(
         }
         set(value) {
             val clamped = value.coerceIn(SettingsStorage.MIN_DIGITS, SettingsStorage.MAX_DIGITS)
-            preferences.edit().putInt(KEY_DECIMAL_DIGITS, clamped).apply()
+            preferences.edit { putInt(KEY_DECIMAL_DIGITS, clamped) }
         }
 
     override var language: AppLanguage
         get() = AppLanguage.fromStorageKey(preferences.getString(KEY_LANGUAGE, null))
         set(value) {
-            preferences.edit().putString(KEY_LANGUAGE, value.storageKey).apply()
+            preferences.edit { putString(KEY_LANGUAGE, value.storageKey) }
         }
 
     override var keyboardMode: KeyboardMode
         get() = KeyboardMode.fromStorageKey(preferences.getString(KEY_KEYBOARD_MODE, null))
         set(value) {
-            preferences.edit().putString(KEY_KEYBOARD_MODE, value.storageKey).apply()
+            preferences.edit { putString(KEY_KEYBOARD_MODE, value.storageKey) }
         }
 
     companion object {

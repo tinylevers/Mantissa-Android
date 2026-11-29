@@ -86,8 +86,8 @@ fun HistoryView(
     onDelete: (String) -> Unit,
     onClearUnsaved: () -> Unit,
     onClearAll: () -> Unit,
-    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     val palette = LocalMantissaPalette.current
     val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()

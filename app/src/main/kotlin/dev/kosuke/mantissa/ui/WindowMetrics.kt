@@ -27,8 +27,11 @@ data class WindowMetrics(
             else -> WindowClass.Wide
         }
 
+    val isShortLandscape: Boolean
+        get() = widthDp >= 600f && heightDp < 500f
+
     val contentScale: Float
-        get() = if (kind == WindowClass.Compact) 1f else 1.25f
+        get() = if (kind == WindowClass.Compact || isShortLandscape) 1f else 1.25f
 
     val showsHistoryColumn: Boolean
         get() = widthDp >= 1180f && heightDp >= 600f && !isLargeText
@@ -39,6 +42,9 @@ data class WindowMetrics(
         } else {
             (heightDp * 0.085f).coerceIn(46f, 68f).dp
         }
+
+    val landscapeKeyRowHeight: Dp
+        get() = ((heightDp - 124f) / 4f).coerceIn(44f, 54f).dp
 
     val isLargeText: Boolean
         get() = fontScale >= 1.35f

@@ -12,18 +12,25 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,7 +158,8 @@ fun CalculatorScreen(
         modifier = modifier
             .fillMaxSize()
             .background(palette.background)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .displayCutoutPadding(),
     ) {
         val fullWindow = WindowMetrics(
             widthDp = maxWidth.value,
@@ -181,7 +189,12 @@ fun CalculatorScreen(
                 Box(
                     modifier = Modifier
                         .width(historyColumnWidth)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.only(
+                                WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+                            ),
+                        ),
                 ) {
                     HistoryView(
                         entries = uiState.historyEntries,
@@ -230,66 +243,137 @@ fun CalculatorScreen(
                         )
                     },
             ) {
-                TopBar(
-                    angleUnit = uiState.angleUnit,
-                    keyboardMode = uiState.keyboardMode,
-                    showsHistoryButton = !showsHistoryColumn,
-                    onToggleAngleUnit = model::toggleAngleUnit,
-                    onSelectKeyboardMode = model::setKeyboardMode,
-                    onOpenHistory = { showsHistory = true },
-                    onOpenSettings = { showsSettings = true },
-                )
+                val renderTopBar: @Composable () -> Unit = {
+                    TopBar(
+                        angleUnit = uiState.angleUnit,
+                        keyboardMode = uiState.keyboardMode,
+                        showsHistoryButton = !showsHistoryColumn,
+                        onToggleAngleUnit = model::toggleAngleUnit,
+                        onSelectKeyboardMode = model::setKeyboardMode,
+                        onOpenHistory = { showsHistory = true },
+                        onOpenSettings = { showsSettings = true },
+                    )
+                }
 
-                WorkspaceArea(
-                    uiState = uiState,
-                    window = window,
-                    locale = locale,
-                    copyable = model.copyable,
-                    inputText = model.inputText,
-                    onMoveCursor = { target ->
-                        focusRequester.requestFocus()
-                        model.moveCursor(target)
-                    },
-                    onClearAll = {
-                        focusRequester.requestFocus()
-                        model.clearAll()
-                    },
-                    onPaste = {
-                        focusRequester.requestFocus()
-                        onReadClipboard()?.let { text ->
-                            if (text.isNotEmpty()) {
-                                model.paste(text)
+                val renderWorkspace: @Composable (Modifier) -> Unit = { workspaceModifier ->
+                    WorkspaceArea(
+                        uiState = uiState,
+                        window = window,
+                        locale = locale,
+                        copyable = model.copyable,
+                        inputText = model.inputText,
+                        onMoveCursor = { target ->
+                            focusRequester.requestFocus()
+                            model.moveCursor(target)
+                        },
+                        onClearAll = {
+                            focusRequester.requestFocus()
+                            model.clearAll()
+                        },
+                        onPaste = {
+                            focusRequester.requestFocus()
+                            onReadClipboard()?.let { text ->
+                                if (text.isNotEmpty()) {
+                                    model.paste(text)
+                                }
                             }
-                        }
-                    },
-                    onCopyText = onCopyText,
-                    onUseAnswerAsInput = model::useAnswerAsInput,
-                    onTogglePreferDecimal = model::togglePreferDecimal,
-                    onSolveFor = model::solveFor,
-                    onUpdateGraph = { updated -> model.updateGraph { updated } },
-                    onExpandGraph = { showsFullGraph = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+                        },
+                        onCopyText = onCopyText,
+                        onUseAnswerAsInput = model::useAnswerAsInput,
+                        onTogglePreferDecimal = model::togglePreferDecimal,
+                        onSolveFor = model::solveFor,
+                        onUpdateGraph = { updated -> model.updateGraph { updated } },
+                        onExpandGraph = { showsFullGraph = true },
+                        modifier = workspaceModifier,
+                    )
+                }
 
-                KeyboardView(
-                    mode = uiState.keyboardMode,
-                    isWide = window.kind != WindowClass.Compact,
-                    keyRowHeight = window.keyRowHeight,
-                    onAction = { action ->
-                        focusRequester.requestFocus()
-                        model.press(action)
-                    },
-                    onActions = { actions ->
-                        focusRequester.requestFocus()
-                        model.press(actions)
-                    },
-                    onClearAll = {
-                        focusRequester.requestFocus()
-                        model.clearAll()
-                    },
-                )
+                val renderKeyboard: @Composable (Boolean, Dp, WindowInsetsSides) -> Unit =
+                    { isWide, rowHeight, navSides ->
+                        KeyboardView(
+                            mode = uiState.keyboardMode,
+                            isWide = isWide,
+                            keyRowHeight = rowHeight,
+                            navigationInsetsSides = navSides,
+                            onAction = { action ->
+                                focusRequester.requestFocus()
+                                model.press(action)
+                            },
+                            onActions = { actions ->
+                                focusRequester.requestFocus()
+                                model.press(actions)
+                            },
+                            onClearAll = {
+                                focusRequester.requestFocus()
+                                model.clearAll()
+                            },
+                        )
+                    }
+
+                if (window.isShortLandscape && !showsHistoryColumn) {
+                    val navBottomDp = with(density) {
+                        WindowInsets.navigationBars.getBottom(density).toDp().value
+                    }
+                    val landscapeRowHeight = WindowMetrics(
+                        widthDp = window.widthDp,
+                        heightDp = (window.heightDp - navBottomDp).coerceAtLeast(0f),
+                        fontScale = window.fontScale,
+                    ).landscapeKeyRowHeight
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.46f)
+                                .fillMaxHeight()
+                                .windowInsetsPadding(
+                                    WindowInsets.navigationBars.only(
+                                        WindowInsetsSides.Bottom + WindowInsetsSides.Start,
+                                    ),
+                                ),
+                        ) {
+                            renderTopBar()
+                            renderWorkspace(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                        VerticalDivider(color = palette.divider)
+                        Box(
+                            modifier = Modifier
+                                .weight(0.54f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            renderKeyboard(
+                                false,
+                                landscapeRowHeight,
+                                WindowInsetsSides.Bottom + WindowInsetsSides.End,
+                            )
+                        }
+                    }
+                } else {
+                    val stackedNavSides = if (showsHistoryColumn) {
+                        WindowInsetsSides.Bottom + WindowInsetsSides.End
+                    } else {
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    }
+                    renderTopBar()
+                    renderWorkspace(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                    renderKeyboard(
+                        window.kind != WindowClass.Compact,
+                        window.keyRowHeight,
+                        stackedNavSides,
+                    )
+                }
             }
         }
 
@@ -300,7 +384,10 @@ fun CalculatorScreen(
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.background)
+                        .safeDrawingPadding(),
                     color = palette.background,
                 ) {
                     GraphView(
@@ -371,7 +458,10 @@ private fun ModalOverlayDialog(
     ) {
         if (isCompact) {
             Surface(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.background)
+                    .safeDrawingPadding(),
                 color = palette.background,
             ) {
                 content()
@@ -380,6 +470,7 @@ private fun ModalOverlayDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .safeDrawingPadding()
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -467,7 +558,10 @@ private fun TopBar(
         }
 
         // Always-visible keyboard mode chip menu (>= 48dp touch target)
-        Box {
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -521,8 +615,6 @@ private fun TopBar(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
         if (showsHistoryButton) {
             IconButton(
                 onClick = onOpenHistory,
@@ -569,7 +661,7 @@ private fun WorkspaceArea(
 ) {
     val palette = LocalMantissaPalette.current
 
-    if (window.kind == WindowClass.Compact || window.isLargeText) {
+    if (window.kind == WindowClass.Compact || window.isLargeText || window.isShortLandscape) {
         Column(
             modifier = modifier
                 .verticalScroll(rememberScrollState())

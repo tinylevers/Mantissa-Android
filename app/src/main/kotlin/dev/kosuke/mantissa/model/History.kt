@@ -198,9 +198,28 @@ class HistoryStore(
     }
 }
 
+internal fun encodeNodeLines(lines: List<List<MathNode>>): String = HistoryJson.encodeLines(lines)
+
+internal fun decodeNodeLines(input: String): List<List<MathNode>>? {
+    if (input.isBlank()) return null
+    return try {
+        HistoryJson.decodeLines(input).takeIf { lines ->
+            lines.isNotEmpty() && lines.any { it.isNotEmpty() }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private object HistoryJson {
     private const val HEX_DIGITS = "0123456789abcdef"
     private const val MAX_JSON_DEPTH = 512
+
+    fun encodeLines(lines: List<List<MathNode>>): String {
+        val sb = StringBuilder()
+        appendLines(sb, lines)
+        return sb.toString()
+    }
 
     fun encodeEntries(entries: List<HistoryEntry>): String {
         val sb = StringBuilder()
@@ -213,17 +232,22 @@ private object HistoryJson {
         return sb.toString()
     }
 
+    private fun appendLines(sb: StringBuilder, lines: List<List<MathNode>>) {
+        sb.append('[')
+        for ((index, line) in lines.withIndex()) {
+            if (index > 0) sb.append(',')
+            sb.append(MathNode.encodeList(line))
+        }
+        sb.append(']')
+    }
+
     private fun appendEntry(sb: StringBuilder, entry: HistoryEntry) {
         sb.append('{')
         sb.append("\"id\":")
         appendJsonString(sb, entry.id)
         sb.append(",\"timestampMillis\":").append(entry.timestampMillis)
-        sb.append(",\"lines\":[")
-        for ((index, line) in entry.lines.withIndex()) {
-            if (index > 0) sb.append(',')
-            sb.append(MathNode.encodeList(line))
-        }
-        sb.append(']')
+        sb.append(",\"lines\":")
+        appendLines(sb, entry.lines)
         sb.append(",\"exact\":").append(MathNode.encodeList(entry.exact))
         sb.append(",\"decimal\":")
         if (entry.decimal == null) {
@@ -263,8 +287,19 @@ private object HistoryJson {
 
     fun decodeEntries(input: String): List<HistoryEntry> = Decoder(input).parseRoot()
 
+    fun decodeLines(input: String): List<List<MathNode>> = Decoder(input).parseStandaloneLines()
+
     private class Decoder(private val input: String) {
         private var pos = 0
+
+        fun parseStandaloneLines(): List<List<MathNode>> {
+            val lines = parseLines()
+            skipWhitespace()
+            if (pos != input.length) {
+                throw IllegalArgumentException("Unexpected trailing content at index $pos")
+            }
+            return lines
+        }
 
         fun parseRoot(): List<HistoryEntry> {
             skipWhitespace()

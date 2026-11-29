@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Mantissa</string>
-    <string name="app_tagline">Offline scientific and graphing calculator</string>
 
     <!-- Top bar & Navigation -->
     <string name="angle_radians_short">RAD</string>
@@ -125,7 +124,6 @@
     <string name="key_table_data">Table of data</string>
     <string name="key_matrix_2x2">2 by 2 matrix</string>
     <string name="key_matrix_3x3">3 by 3 matrix</string>
-    <string name="key_vector_2">2-entry vector</string>
     <string name="key_vector_3">3-entry vector</string>
 
     <!-- History -->
@@ -147,7 +145,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_calculation_section">Calculation</string>
     <string name="settings_digits_label">Significant digits</string>
-    <string name="settings_digits_value">%1$d digits</string>
+    <string name="settings_digits_value" tools:ignore="PluralsCandidate">%1$d digits</string>
     <string name="settings_keyboard_section">Keyboard</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language_system">System default</string>
@@ -163,18 +161,6 @@
 
     <!-- Graph & Graph Accessibility -->
     <string name="graph_label">Graph</string>
-    <string name="graph_one_curve">Graph with one curve.</string>
-    <string name="graph_many_curves">Graph with %1$s curves.</string>
-    <string name="graph_window">The graph shows x from %1$s to %2$s and y from %3$s to %4$s.</string>
-    <string name="graph_one_data_point">It shows one data point.</string>
-    <string name="graph_many_data_points">It shows %1$s data points.</string>
-    <string name="graph_point_coords">(%1$s, %2$s)</string>
-    <string name="graph_root_at">Root at %1$s.</string>
-    <string name="graph_x_intercept_at">x-intercept at %1$s.</string>
-    <string name="graph_y_intercept_at">y-intercept at %1$s.</string>
-    <string name="graph_minimum_at">Minimum at %1$s.</string>
-    <string name="graph_maximum_at">Maximum at %1$s.</string>
-    <string name="graph_intersection_at">Intersection at %1$s.</string>
     <string name="graph_action_zoom_in">Zoom in</string>
     <string name="graph_action_zoom_out">Zoom out</string>
     <string name="graph_action_pan_left">Pan left</string>

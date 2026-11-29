@@ -195,4 +195,44 @@ class AppModelTests {
         assertNotNull(traced.tracedPoint)
         assertTrue(abs(traced.tracedPoint!!.second + 0.25) < 1e-9)
     }
+
+    @Test
+    fun editorStateJsonRoundTripsAcrossProcessDeathAndRejectsCorruptInput() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val model = AppModel(
+            history = HistoryStore(file = null),
+            storage = InMemorySettingsStorage(),
+            scope = TestScope(dispatcher),
+            computeDispatcher = dispatcher,
+        )
+
+        // Empty editor exports null.
+        assertEquals(null, model.exportEditorStateJson())
+
+        // Structured fraction + radical expression survives JSON export/restore verbatim.
+        model.press(KeyAction.Fraction)
+        model.press(KeyAction.Symbol("1"))
+        model.press(KeyAction.Right)
+        model.press(KeyAction.SquareRoot)
+        model.press(KeyAction.Symbol("2"))
+        advanceUntilIdle()
+        val exported = model.exportEditorStateJson()
+        assertNotNull(exported)
+
+        val restored = AppModel(
+            history = HistoryStore(file = null),
+            storage = InMemorySettingsStorage(),
+            scope = TestScope(dispatcher),
+            computeDispatcher = dispatcher,
+        )
+        assertTrue(restored.restoreEditorStateJson(exported!!))
+        advanceUntilIdle()
+        assertEquals(model.editor.lines, restored.editor.lines)
+        assertTrue(restored.uiState.value.outcome is AppModel.Outcome.AnswerValue)
+
+        // Corrupt or blank JSON fails safely without mutating the editor.
+        assertFalse(restored.restoreEditorStateJson(""))
+        assertFalse(restored.restoreEditorStateJson("{not valid json"))
+        assertEquals(model.editor.lines, restored.editor.lines)
+    }
 }

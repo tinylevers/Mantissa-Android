@@ -56,4 +56,33 @@ class StringResourcesParityTest {
         assertFalse(manifest.contains("android.permission.INTERNET"), "Mantissa must remain 100% offline")
         assertFalse(manifest.contains("ACCESS_NETWORK_STATE"), "Mantissa must not declare network permissions")
     }
+
+    @Test
+    fun adaptiveIconAndAllDensityMipmapsExist() {
+        val appDir = findAppModuleDir()
+        val resDir = File(appDir, "src/main/res")
+        assertTrue(File(resDir, "drawable/ic_launcher_background.xml").exists())
+        assertFalse(File(resDir, "drawable/ic_launcher_foreground.xml").exists(), "Legacy placeholder vector should be removed")
+
+        for (name in listOf("ic_launcher.xml", "ic_launcher_round.xml")) {
+            val xml = File(resDir, "mipmap-anydpi-v26/$name").readText()
+            assertTrue(xml.contains("<background"), "$name missing background")
+            assertTrue(xml.contains("<foreground"), "$name missing foreground")
+            assertTrue(xml.contains("<monochrome"), "$name missing monochrome")
+        }
+
+        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        val pngs = listOf(
+            "ic_launcher.png",
+            "ic_launcher_round.png",
+            "ic_launcher_foreground.png",
+            "ic_launcher_monochrome.png",
+        )
+        for (density in densities) {
+            for (png in pngs) {
+                val file = File(resDir, "mipmap-$density/$png")
+                assertTrue(file.exists() && file.length() > 100L, "Missing or empty $file")
+            }
+        }
+    }
 }

@@ -14,16 +14,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -93,11 +97,12 @@ import kotlinx.coroutines.launch
 fun KeyboardView(
     mode: KeyboardMode,
     isWide: Boolean,
-    keyRowHeight: Dp = 54.dp,
     onAction: (KeyAction) -> Unit,
     onActions: (List<KeyAction>) -> Unit,
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
+    keyRowHeight: Dp = 54.dp,
+    navigationInsetsSides: WindowInsetsSides = WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
 ) {
     val palette = LocalMantissaPalette.current
     val pages = remember(mode) { KeyboardLayout.pagesFor(mode) }
@@ -131,7 +136,7 @@ fun KeyboardView(
             .fillMaxWidth()
             .clip(panelShape)
             .background(palette.keyboardPanel)
-            .navigationBarsPadding(),
+            .windowInsetsPadding(WindowInsets.navigationBars.only(navigationInsetsSides)),
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(
@@ -444,6 +449,7 @@ private fun <T> PageTabStrip(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalMantissaPalette.current
+    val tabFontSize = if (LocalDensity.current.fontScale >= 1.35f) 12.sp else 13.sp
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -478,11 +484,13 @@ private fun <T> PageTabStrip(
                 Text(
                     text = title,
                     color = if (isSelected) palette.primaryText else palette.supportingText,
-                    fontSize = 13.sp,
+                    fontSize = tabFontSize,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clearAndSetSemantics {},
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .clearAndSetSemantics {},
                 )
             }
         }

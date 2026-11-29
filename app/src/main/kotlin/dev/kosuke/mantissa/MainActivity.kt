@@ -56,6 +56,10 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             reconcileLanguageFromAppLocales()
             applyIntentExtras(intent)
+        } else if (viewModel.appModel.uiState.value.isEmpty) {
+            savedInstanceState.getString(STATE_EDITOR_JSON)?.let { saved ->
+                viewModel.appModel.restoreEditorStateJson(saved)
+            }
         }
 
         setContent {
@@ -72,6 +76,13 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        viewModel.appModel.exportEditorStateJson()?.let { saved ->
+            outState.putString(STATE_EDITOR_JSON, saved)
         }
     }
 
@@ -153,6 +164,7 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_INPUT = "mantissa_input"
         const val EXTRA_KEYBOARD_MODE = "keyboard_mode"
         const val EXTRA_ANGLE_UNIT = "angle_unit"
+        const val STATE_EDITOR_JSON = "mantissa_editor_json"
         const val CLIPBOARD_LABEL = "Mantissa"
     }
 }

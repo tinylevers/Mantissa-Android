@@ -258,6 +258,26 @@ class AppModel(
         return pasted
     }
 
+    /** Encodes current editor lines as JSON for instance-state restoration, or null if empty. */
+    fun exportEditorStateJson(): String? = synchronized(stateLock) {
+        if (_editor.isEmpty) null else encodeNodeLines(_editor.lines)
+    }
+
+    /**
+     * Restores editor lines from a JSON snapshot previously returned by [exportEditorStateJson].
+     * Returns false without modifying the editor when [json] is invalid or encodes only empty lines.
+     */
+    fun restoreEditorStateJson(json: String): Boolean {
+        val decodedLines = decodeNodeLines(json) ?: return false
+        if (decodedLines.all { it.isEmpty() }) return false
+        synchronized(stateLock) {
+            _editor = MathEditor(initialLines = decodedLines)
+            _solveFor = null
+        }
+        refresh()
+        return true
+    }
+
     fun useAnswerAsInput() {
         val current = _uiState.value.outcome as? Outcome.AnswerValue ?: return
         val nodes = current.answer.exact.ifEmpty {
