@@ -20,6 +20,10 @@
     <string name="action_clear">消去</string>
     <string name="action_done">完了</string>
     <string name="action_back">戻る</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_ok">OK</string>
+    <string name="action_save">保存</string>
+    <string name="action_create">作成</string>
     <string name="action_copy">コピー</string>
     <string name="action_copy_exact">厳密値をコピー</string>
     <string name="action_copy_decimal">小数をコピー</string>
@@ -128,18 +132,77 @@
 
     <!-- History -->
     <string name="history_title">履歴</string>
-    <string name="history_search_placeholder">履歴を検索</string>
-    <string name="history_filter_all">すべて</string>
+    <string name="history_clear">履歴を消去</string>
+    <string name="history_clear_title">履歴を消去しますか？</string>
+    <string name="history_clear_message">保存した問題は残ります．</string>
+    <string name="history_more_actions">その他の操作</string>
+    <string name="history_group_by">グループ分け</string>
+    <string name="history_group_day">日付</string>
+    <string name="history_group_kind">種類</string>
+    <string name="history_lists_menu">リスト…</string>
+    <string name="history_share_shown">表示中の問題を共有</string>
+    <string name="history_export">書き出し…</string>
+    <string name="history_import">取り込み…</string>
+    <string name="history_search_placeholder">検索</string>
+    <string name="history_search_description">履歴を検索</string>
     <string name="history_filter_saved">保存済み</string>
-    <string name="history_empty">計算履歴はまだありません</string>
-    <string name="history_empty_saved">保存済みの計算はありません</string>
+    <string name="history_filter_all_kinds">すべての種類</string>
+    <string name="history_filter_kind_label">種類で絞り込み</string>
+    <string name="history_filter_all_lists">すべてのリスト</string>
+    <string name="history_filter_list_label">リストで絞り込み</string>
+    <string name="history_filter_count" tools:ignore="PluralsCandidate">%2$d 問中 %1$d 問</string>
+    <string name="history_empty">履歴はまだありません</string>
+    <string name="history_empty_saved">保存した問題はまだありません</string>
+    <string name="history_empty_matches">一致する履歴はありません</string>
+    <string name="history_clear_filters">絞り込みを解除</string>
     <string name="history_today">今日</string>
     <string name="history_yesterday">昨日</string>
-    <string name="history_clear_unsaved">未保存を消去</string>
-    <string name="history_clear_all">すべて消去</string>
     <string name="history_save">計算を保存</string>
     <string name="history_unsave">保存を解除</string>
-    <string name="history_delete">計算を削除</string>
+    <string name="history_edit">編集</string>
+    <string name="history_delete_list">リストを削除</string>
+    <string name="history_editor_title">問題を編集</string>
+    <string name="history_note_label">メモ</string>
+    <string name="history_note_placeholder">メモを入力</string>
+    <string name="history_saved_switch">保存済み</string>
+    <string name="history_saved_in_list_footer">リスト内の問題は保存されたままになります．</string>
+    <string name="history_list_label">リスト</string>
+    <string name="history_list_none">なし</string>
+    <string name="history_new_list">新しいリスト…</string>
+    <string name="history_share">共有</string>
+    <string name="history_delete_button">削除</string>
+    <string name="history_delete_confirm_title">この問題を削除しますか？</string>
+    <string name="history_delete_confirm_message">この操作は取り消せません．</string>
+    <string name="history_lists_title">リスト</string>
+    <string name="history_lists_empty">リストはまだありません</string>
+    <string name="history_lists_footer">リストをタップして名前を変更できます．リストを削除しても問題は保存されたまま残ります．</string>
+    <string name="history_list_row_count_one">1 問</string>
+    <string name="history_list_row_count" tools:ignore="PluralsCandidate">%1$d 問</string>
+    <string name="history_list_new_title">新しいリスト</string>
+    <string name="history_list_rename_title">リスト名を変更</string>
+    <string name="history_list_name_placeholder">リスト名</string>
+    <string name="history_list_name_exists">同じ名前のリストがすでにあります．</string>
+    <string name="history_list_delete_title">「%1$s」を削除しますか？</string>
+    <string name="history_list_delete_message">リスト内の問題は保存されたまま残ります．</string>
+    <string name="history_export_success_title">履歴を書き出しました</string>
+    <string name="history_export_success_message">バックアップファイルを保存しました．</string>
+    <string name="history_export_failed_title">書き出せませんでした</string>
+    <string name="history_export_failed_message">バックアップファイルに書き込めませんでした．</string>
+    <string name="history_import_title">履歴を取り込みました</string>
+    <string name="history_import_summary" tools:ignore="PluralsCandidate">%1$d 問を追加，%2$d 問は既存，%3$d 個のリストを追加しました．</string>
+    <string name="history_import_failed_title">取り込めませんでした</string>
+    <string name="history_import_error_not_a_history">このファイルは Mantissa の履歴バックアップではありません．</string>
+    <string name="history_import_error_newer_version">このバックアップは新しいバージョンの Mantissa で作成されました．</string>
+    <string name="history_import_error_too_large">ファイルが大きすぎて取り込めません．</string>
+    <string name="history_import_error_read">選択したファイルを読み込めませんでした．</string>
+    <string name="history_kind_arithmetic">算術</string>
+    <string name="history_kind_algebra">代数</string>
+    <string name="history_kind_functions">関数</string>
+    <string name="history_kind_calculus">微積分</string>
+    <string name="history_kind_matrices">行列</string>
+    <string name="history_kind_statistics">統計</string>
+    <string name="history_kind_number_theory">整数</string>
+    <string name="history_kind_graph">グラフ</string>
 
     <!-- Settings & About -->
     <string name="settings_title">設定</string>
@@ -156,6 +219,8 @@
     <string name="settings_offline_note">完全にオフラインで動作します．広告・アカウント・通信は一切ありません．</string>
     <string name="settings_licence">ライセンス (GPL-3.0)</string>
     <string name="settings_third_party">サードパーティライセンス</string>
+    <string name="settings_privacy_policy">プライバシーポリシー</string>
+    <string name="settings_support">サポート</string>
     <string name="licence_title">GNU 一般公衆利用許諾書 v3.0</string>
     <string name="third_party_title">サードパーティライセンス</string>
 

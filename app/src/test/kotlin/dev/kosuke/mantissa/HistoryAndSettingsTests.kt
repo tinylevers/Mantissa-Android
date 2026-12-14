@@ -3,6 +3,8 @@ package dev.kosuke.mantissa
 import dev.kosuke.mantissa.core.AngleUnit
 import dev.kosuke.mantissa.core.MathNode
 import dev.kosuke.mantissa.model.AppLanguage
+import dev.kosuke.mantissa.model.AppLinks
+import dev.kosuke.mantissa.model.HistoryGrouping
 import dev.kosuke.mantissa.model.HistoryStore
 import dev.kosuke.mantissa.model.InMemorySettingsStorage
 import dev.kosuke.mantissa.model.KeyboardMode
@@ -74,6 +76,16 @@ class HistoryAndSettingsTests {
         assertEquals(SettingsStorage.DEFAULT_DIGITS, storage.decimalDigits)
         assertEquals(AppLanguage.System, storage.language)
         assertEquals(KeyboardMode.Standard, storage.keyboardMode)
+        assertEquals(HistoryGrouping.Day, storage.historyGrouping)
+
+        storage.historyGrouping = HistoryGrouping.Kind
+        assertEquals(HistoryGrouping.Kind, storage.historyGrouping)
+        assertEquals(HistoryGrouping.Kind, HistoryGrouping.fromStorageKey("kind"))
+        assertEquals(HistoryGrouping.Day, HistoryGrouping.fromStorageKey("unknown"))
+
+        for (url in listOf(AppLinks.SOURCE, AppLinks.LICENSE_TEXT, AppLinks.PRIVACY_POLICY, AppLinks.SUPPORT)) {
+            assertTrue(url.startsWith("https://"), url)
+        }
 
         storage.decimalDigits = 1
         assertEquals(SettingsStorage.MIN_DIGITS, storage.decimalDigits)

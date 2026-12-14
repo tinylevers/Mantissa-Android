@@ -1,5 +1,10 @@
 package dev.kosuke.mantissa.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,9 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import dev.kosuke.mantissa.R
 import dev.kosuke.mantissa.core.AngleUnit
 import dev.kosuke.mantissa.model.AppLanguage
+import dev.kosuke.mantissa.model.AppLinks
 import dev.kosuke.mantissa.model.KeyboardMode
 import dev.kosuke.mantissa.model.SettingsStorage
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
@@ -79,6 +87,8 @@ fun SettingsView(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalMantissaPalette.current
+    val context = LocalContext.current
+    val appVersion = rememberAppVersion()
     var showsGplLicence by remember { mutableStateOf(false) }
     var showsThirdParty by remember { mutableStateOf(false) }
 
@@ -271,7 +281,7 @@ fun SettingsView(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = stringResource(R.string.settings_version, APP_VERSION),
+                            text = stringResource(R.string.settings_version, appVersion),
                             color = palette.supportingText,
                             fontSize = 14.sp,
                         )
@@ -291,6 +301,16 @@ fun SettingsView(
                     NavigationActionRow(
                         title = stringResource(R.string.settings_third_party),
                         onClick = { showsThirdParty = true },
+                    )
+                    HorizontalDivider(color = palette.divider)
+                    ExternalLinkRow(
+                        title = stringResource(R.string.settings_privacy_policy),
+                        onClick = { openExternalUrl(context, AppLinks.PRIVACY_POLICY) },
+                    )
+                    HorizontalDivider(color = palette.divider)
+                    ExternalLinkRow(
+                        title = stringResource(R.string.settings_support),
+                        onClick = { openExternalUrl(context, AppLinks.SUPPORT) },
                     )
                 }
             }
@@ -445,6 +465,31 @@ private fun NavigationActionRow(
     title: String,
     onClick: () -> Unit,
 ) {
+    ActionDisclosureRow(
+        title = title,
+        indicator = "›",
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun ExternalLinkRow(
+    title: String,
+    onClick: () -> Unit,
+) {
+    ActionDisclosureRow(
+        title = title,
+        indicator = "↗",
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun ActionDisclosureRow(
+    title: String,
+    indicator: String,
+    onClick: () -> Unit,
+) {
     val palette = LocalMantissaPalette.current
     Row(
         modifier = Modifier
@@ -465,10 +510,38 @@ private fun NavigationActionRow(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "›",
+            text = indicator,
             color = palette.supportingText,
-            fontSize = 20.sp,
+            fontSize = 18.sp,
         )
+    }
+}
+
+@Composable
+private fun rememberAppVersion(): String {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(0L),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+            info.versionName?.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: FALLBACK_APP_VERSION
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Ignore if no browser activity is installed.
     }
 }
 
@@ -630,7 +703,7 @@ private data class ThirdPartyComponent(
     val licence: String,
 )
 
-private const val APP_VERSION = "0.1.0"
+private const val FALLBACK_APP_VERSION = "1.2.0"
 
 private val THIRD_PARTY_COMPONENTS = listOf(
     ThirdPartyComponent(

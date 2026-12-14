@@ -149,14 +149,18 @@ object SpokenMath {
         return fnWords[name] ?: name
     }
 
-    fun text(entry: HistoryEntry, locale: Locale = Locale.getDefault()): String {
+    fun text(
+        entry: HistoryEntry,
+        locale: Locale = Locale.getDefault(),
+        listName: String? = null,
+    ): String {
         val ja = isJapanese(locale)
         val problem = if (entry.lines.isEmpty()) {
             emptyWord(ja)
         } else {
             entry.lines.joinToString(", ") { text(it, locale) }
         }
-        val sentence = when {
+        val base = when {
             entry.exact.isNotEmpty() -> {
                 val isRelation = entry.text.any { it in RELATION_SYMBOLS }
                 val sep = if (isRelation) ", " else " ${equalsWord(ja)} "
@@ -169,7 +173,16 @@ object SpokenMath {
                 "$problem, ${graphWord(ja)}"
             }
         }
-        return collapseSpaces(sentence)
+        val sb = StringBuilder(base)
+        val note = entry.note?.takeIf { it.isNotBlank() }
+        if (note != null) {
+            sb.append(if (ja) ". メモ: " else ". note: ").append(note)
+        }
+        val cleanListName = listName?.takeIf { it.isNotBlank() }
+        if (cleanListName != null) {
+            sb.append(if (ja) ". リスト: " else ". list: ").append(cleanListName)
+        }
+        return collapseSpaces(sb.toString())
     }
 
     private fun isJapanese(locale: Locale): Boolean =

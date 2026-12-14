@@ -20,6 +20,10 @@
     <string name="action_clear">Clear</string>
     <string name="action_done">Done</string>
     <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="action_save">Save</string>
+    <string name="action_create">Create</string>
     <string name="action_copy">Copy</string>
     <string name="action_copy_exact">Copy exact</string>
     <string name="action_copy_decimal">Copy decimal</string>
@@ -128,18 +132,77 @@
 
     <!-- History -->
     <string name="history_title">History</string>
-    <string name="history_search_placeholder">Search history</string>
-    <string name="history_filter_all">All</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_clear_title">Clear the history?</string>
+    <string name="history_clear_message">Saved problems are kept.</string>
+    <string name="history_more_actions">More options</string>
+    <string name="history_group_by">Group by</string>
+    <string name="history_group_day">Day</string>
+    <string name="history_group_kind">Kind</string>
+    <string name="history_lists_menu">Lists…</string>
+    <string name="history_share_shown">Share these problems</string>
+    <string name="history_export">Export…</string>
+    <string name="history_import">Import…</string>
+    <string name="history_search_placeholder">Search</string>
+    <string name="history_search_description">Search the history</string>
     <string name="history_filter_saved">Saved</string>
-    <string name="history_empty">No calculations yet</string>
-    <string name="history_empty_saved">No saved calculations</string>
+    <string name="history_filter_all_kinds">All kinds</string>
+    <string name="history_filter_kind_label">Filter by kind</string>
+    <string name="history_filter_all_lists">All lists</string>
+    <string name="history_filter_list_label">Filter by list</string>
+    <string name="history_filter_count" tools:ignore="PluralsCandidate">%1$d of %2$d problems</string>
+    <string name="history_empty">No history yet</string>
+    <string name="history_empty_saved">Nothing saved yet</string>
+    <string name="history_empty_matches">No matches</string>
+    <string name="history_clear_filters">Clear filters</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
-    <string name="history_clear_unsaved">Clear unsaved</string>
-    <string name="history_clear_all">Clear all</string>
     <string name="history_save">Save calculation</string>
     <string name="history_unsave">Remove from saved</string>
-    <string name="history_delete">Delete calculation</string>
+    <string name="history_edit">Edit</string>
+    <string name="history_delete_list">Delete list</string>
+    <string name="history_editor_title">Edit problem</string>
+    <string name="history_note_label">Note</string>
+    <string name="history_note_placeholder">Add a note</string>
+    <string name="history_saved_switch">Saved</string>
+    <string name="history_saved_in_list_footer">Problems in a list stay saved.</string>
+    <string name="history_list_label">List</string>
+    <string name="history_list_none">None</string>
+    <string name="history_new_list">New list…</string>
+    <string name="history_share">Share</string>
+    <string name="history_delete_button">Delete</string>
+    <string name="history_delete_confirm_title">Delete this problem?</string>
+    <string name="history_delete_confirm_message">This cannot be undone.</string>
+    <string name="history_lists_title">Lists</string>
+    <string name="history_lists_empty">No lists yet</string>
+    <string name="history_lists_footer">Tap a list to rename it. Deleting a list keeps its problems saved.</string>
+    <string name="history_list_row_count_one">1 problem</string>
+    <string name="history_list_row_count" tools:ignore="PluralsCandidate">%1$d problems</string>
+    <string name="history_list_new_title">New list</string>
+    <string name="history_list_rename_title">Rename list</string>
+    <string name="history_list_name_placeholder">List name</string>
+    <string name="history_list_name_exists">A list with this name already exists.</string>
+    <string name="history_list_delete_title">Delete \"%1$s\"?</string>
+    <string name="history_list_delete_message">Its problems stay, saved.</string>
+    <string name="history_export_success_title">History exported</string>
+    <string name="history_export_success_message">A backup copy has been saved.</string>
+    <string name="history_export_failed_title">Could not export</string>
+    <string name="history_export_failed_message">Could not write the backup file.</string>
+    <string name="history_import_title">History imported</string>
+    <string name="history_import_summary" tools:ignore="PluralsCandidate">Added %1$d, already here %2$d, lists added %3$d.</string>
+    <string name="history_import_failed_title">Could not import</string>
+    <string name="history_import_error_not_a_history">This file is not a Mantissa history backup.</string>
+    <string name="history_import_error_newer_version">This backup was made by a newer version of Mantissa.</string>
+    <string name="history_import_error_too_large">This backup file is too large to import.</string>
+    <string name="history_import_error_read">Could not read the selected file.</string>
+    <string name="history_kind_arithmetic">Arithmetic</string>
+    <string name="history_kind_algebra">Algebra</string>
+    <string name="history_kind_functions">Functions</string>
+    <string name="history_kind_calculus">Calculus</string>
+    <string name="history_kind_matrices">Matrices</string>
+    <string name="history_kind_statistics">Statistics</string>
+    <string name="history_kind_number_theory">Number theory</string>
+    <string name="history_kind_graph">Graph</string>
 
     <!-- Settings & About -->
     <string name="settings_title">Settings</string>
@@ -156,6 +219,8 @@
     <string name="settings_offline_note">Works completely offline. No ads, no accounts, no network access.</string>
     <string name="settings_licence">Licence (GPL-3.0)</string>
     <string name="settings_third_party">Third-party licences</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="settings_support">Support</string>
     <string name="licence_title">GNU General Public License v3.0</string>
     <string name="third_party_title">Third-party licences</string>
 

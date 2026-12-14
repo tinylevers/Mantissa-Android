@@ -170,4 +170,26 @@ class SpokenMathTests {
         assertEquals("行列式", SpokenMath.functionWord("det", ja))
         assertEquals("gcd", SpokenMath.functionWord("gcd", ja))
     }
+
+    @Test
+    fun historyRowReadsNoteAndListInEnglishAndJapanese() {
+        val noted = HistoryEntry(
+            lines = listOf(nodes("2+3")),
+            exact = nodes("5"),
+            decimal = null,
+            note = "check the sign",
+        )
+        assertEquals(
+            "2 plus 3 equals 5. note: check the sign. list: Exam 1",
+            SpokenMath.text(noted, en, listName = "Exam 1"),
+        )
+        assertEquals(
+            "2 plus 3 equals 5. note: check the sign",
+            SpokenMath.text(noted, en),
+        )
+        assertEquals(
+            "2 プラス 3 イコール 5. メモ: check the sign. リスト: 試験1",
+            SpokenMath.text(noted, ja, listName = "試験1"),
+        )
+    }
 }

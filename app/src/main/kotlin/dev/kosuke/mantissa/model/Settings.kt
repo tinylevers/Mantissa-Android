@@ -41,6 +41,7 @@ interface SettingsStorage {
     var decimalDigits: Int
     var language: AppLanguage
     var keyboardMode: KeyboardMode
+    var historyGrouping: HistoryGrouping
 
     companion object {
         const val DEFAULT_DIGITS: Int = 12
@@ -54,6 +55,7 @@ class InMemorySettingsStorage(
     decimalDigits: Int = SettingsStorage.DEFAULT_DIGITS,
     language: AppLanguage = AppLanguage.System,
     keyboardMode: KeyboardMode = KeyboardMode.Standard,
+    historyGrouping: HistoryGrouping = HistoryGrouping.Day,
 ) : SettingsStorage {
     override var angleUnit: AngleUnit = angleUnit
     override var decimalDigits: Int = decimalDigits.coerceIn(SettingsStorage.MIN_DIGITS, SettingsStorage.MAX_DIGITS)
@@ -62,6 +64,7 @@ class InMemorySettingsStorage(
         }
     override var language: AppLanguage = language
     override var keyboardMode: KeyboardMode = keyboardMode
+    override var historyGrouping: HistoryGrouping = historyGrouping
 }
 
 class SharedPreferencesSettingsStorage(
@@ -104,11 +107,18 @@ class SharedPreferencesSettingsStorage(
             preferences.edit { putString(KEY_KEYBOARD_MODE, value.storageKey) }
         }
 
+    override var historyGrouping: HistoryGrouping
+        get() = HistoryGrouping.fromStorageKey(preferences.getString(KEY_HISTORY_GROUPING, null))
+        set(value) {
+            preferences.edit { putString(KEY_HISTORY_GROUPING, value.storageKey) }
+        }
+
     companion object {
         private const val KEY_ANGLE_UNIT = "angleUnit"
         private const val KEY_DECIMAL_DIGITS = "decimalDigits"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_KEYBOARD_MODE = "keyboardMode"
+        private const val KEY_HISTORY_GROUPING = "historyGrouping"
 
         fun create(context: Context): SharedPreferencesSettingsStorage =
             SharedPreferencesSettingsStorage(

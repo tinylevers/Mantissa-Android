@@ -198,12 +198,26 @@ fun CalculatorScreen(
                 ) {
                     HistoryView(
                         entries = uiState.historyEntries,
-                        onSelect = model::open,
+                        onSelect = { entry ->
+                            model.open(entry)
+                            focusRequester.requestFocus()
+                        },
                         onToggleSaved = model::toggleHistorySaved,
                         onDelete = { id -> model.deleteHistory(listOf(id)) },
                         onClearUnsaved = { model.clearHistory(keepingSaved = true) },
                         onClearAll = { model.clearHistory(keepingSaved = false) },
                         onClose = null,
+                        lists = uiState.historyLists,
+                        grouping = uiState.historyGrouping,
+                        onGroupingChange = model::setHistoryGrouping,
+                        onFilterEntries = model.history::entries,
+                        onSetNote = model::setHistoryNote,
+                        onAssignToList = model::assignHistoryToList,
+                        onCreateList = model::createHistoryList,
+                        onRenameList = model::renameHistoryList,
+                        onDeleteList = model::deleteHistoryList,
+                        onExportBackup = model::exportHistoryBackup,
+                        onImportBackup = model::importHistoryBackup,
                     )
                 }
                 VerticalDivider(color = palette.divider)
@@ -216,6 +230,9 @@ fun CalculatorScreen(
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
+                        if (showsHistory || showsSettings) {
+                            return@onPreviewKeyEvent false
+                        }
                         handleHardwareKeyEvent(
                             event = event,
                             isInMatrix = uiState.isInMatrix,
@@ -407,6 +424,7 @@ fun CalculatorScreen(
         if (showsHistory && !showsHistoryColumn) {
             ModalOverlayDialog(
                 isCompact = fullWindow.kind == WindowClass.Compact,
+                isLargeText = fullWindow.isLargeText,
                 onDismiss = { showsHistory = false },
             ) {
                 HistoryView(
@@ -420,6 +438,17 @@ fun CalculatorScreen(
                     onClearUnsaved = { model.clearHistory(keepingSaved = true) },
                     onClearAll = { model.clearHistory(keepingSaved = false) },
                     onClose = { showsHistory = false },
+                    lists = uiState.historyLists,
+                    grouping = uiState.historyGrouping,
+                    onGroupingChange = model::setHistoryGrouping,
+                    onFilterEntries = model.history::entries,
+                    onSetNote = model::setHistoryNote,
+                    onAssignToList = model::assignHistoryToList,
+                    onCreateList = model::createHistoryList,
+                    onRenameList = model::renameHistoryList,
+                    onDeleteList = model::deleteHistoryList,
+                    onExportBackup = model::exportHistoryBackup,
+                    onImportBackup = model::importHistoryBackup,
                 )
             }
         }
@@ -427,6 +456,7 @@ fun CalculatorScreen(
         if (showsSettings) {
             ModalOverlayDialog(
                 isCompact = fullWindow.kind == WindowClass.Compact,
+                isLargeText = fullWindow.isLargeText,
                 onDismiss = { showsSettings = false },
             ) {
                 SettingsView(
@@ -448,6 +478,7 @@ fun CalculatorScreen(
 @Composable
 private fun ModalOverlayDialog(
     isCompact: Boolean,
+    isLargeText: Boolean,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -476,8 +507,14 @@ private fun ModalOverlayDialog(
             ) {
                 Surface(
                     modifier = Modifier
-                        .widthIn(max = 520.dp)
-                        .heightIn(max = 680.dp)
+                        .widthIn(max = if (isLargeText) 620.dp else 520.dp)
+                        .then(
+                            if (isLargeText) {
+                                Modifier.fillMaxHeight(0.92f)
+                            } else {
+                                Modifier.heightIn(max = 680.dp)
+                            },
+                        )
                         .fillMaxSize(),
                     shape = RoundedCornerShape(20.dp),
                     color = palette.background,

@@ -2,8 +2,8 @@
 
 A free, fully offline scientific and graphing calculator for Android (Kotlin + Jetpack Compose) that gives exact answers, solves equations, and keeps calculation history on-device.
 
-> **Status: M1 feature-complete.** Porting the engine and UI from the iOS app (`kosuke-apps/Mantissa`) to native Android.
-> **iOS Baseline**: `v1.1.1` + `fix/store-readiness` (`ea20f7d`, 2026-11-22, `MARKETING_VERSION: 1.1.1`, `CURRENT_PROJECT_VERSION: 35`).
+> **Status: v1.2.0 feature-complete.** Porting the engine and UI from the iOS app (`tinylevers/Mantissa`) to native Android.
+> **iOS Baseline**: `v1.2.0` (`5136cb6` / tag `v1.2.0` `2cf42b3`, 2026-12-10, `MARKETING_VERSION: 1.2.0`, `CURRENT_PROJECT_VERSION: 36`).
 
 ## Privacy
 

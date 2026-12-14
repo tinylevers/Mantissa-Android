@@ -7,7 +7,7 @@ Workspace rules live in `~/Developer/AGENTS.md`; this file adds project-specific
 ## Reference & Coordination
 
 - **Canonical iOS reference**: `../../iOS/Mantissa/` (read-only; never edit files in the iOS repository).
-- **iOS Baseline**: `v1.1.1` + `fix/store-readiness` (`ea20f7d`, 2026-11-22, `MARKETING_VERSION: 1.1.1`, `CURRENT_PROJECT_VERSION: 35`).
+- **iOS Baseline**: `v1.2.0` (`5136cb6` / tag `v1.2.0` `2cf42b3`, 2026-12-10, `MARKETING_VERSION: 1.2.0`, `CURRENT_PROJECT_VERSION: 36`).
 - **Planning & Coordinator thread**: Antigravity conversation `e8f50de9-37d9-4831-8a0a-5358b1a32472`. Report milestone completion, blockers, or architectural changes back to the coordinator thread.
 - **Detailed port roadmap**: [`docs/android-port-spec.md`](docs/android-port-spec.md).
 

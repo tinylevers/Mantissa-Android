@@ -87,6 +87,8 @@ data class CalculatorUiState(
     val language: AppLanguage = AppLanguage.System,
     val keyboardMode: KeyboardMode = KeyboardMode.Standard,
     val historyEntries: List<HistoryEntry> = emptyList(),
+    val historyLists: List<HistoryList> = emptyList(),
+    val historyGrouping: HistoryGrouping = HistoryGrouping.Day,
     val preferDecimal: Boolean = false,
     val isEvaluating: Boolean = false,
 )
@@ -168,6 +170,8 @@ class AppModel(
             language = storage.language,
             keyboardMode = storage.keyboardMode,
             historyEntries = history.entries,
+            historyLists = history.lists,
+            historyGrouping = storage.historyGrouping,
         ),
     )
     val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
@@ -335,17 +339,70 @@ class AppModel(
 
     fun toggleHistorySaved(id: String) {
         history.toggleSaved(id)
-        _uiState.update { it.copy(historyEntries = history.entries) }
+        syncHistorySnapshot()
     }
 
     fun deleteHistory(ids: Collection<String>) {
         history.delete(ids)
-        _uiState.update { it.copy(historyEntries = history.entries) }
+        syncHistorySnapshot()
     }
 
     fun clearHistory(keepingSaved: Boolean = true) {
         history.clear(keepingSaved)
-        _uiState.update { it.copy(historyEntries = history.entries) }
+        syncHistorySnapshot()
+    }
+
+    fun setHistoryGrouping(grouping: HistoryGrouping) {
+        storage.historyGrouping = grouping
+        _uiState.update { it.copy(historyGrouping = grouping) }
+    }
+
+    fun setHistoryNote(note: String?, id: String) {
+        history.setNote(note, id)
+        syncHistorySnapshot()
+    }
+
+    fun assignHistoryToList(id: String, listId: String?) {
+        history.assign(id, listId)
+        syncHistorySnapshot()
+    }
+
+    fun createHistoryList(name: String): HistoryList? {
+        val created = history.createList(name)
+        syncHistorySnapshot()
+        return created
+    }
+
+    fun renameHistoryList(id: String, name: String): Boolean {
+        val renamed = history.renameList(id, name)
+        if (renamed) {
+            syncHistorySnapshot()
+        }
+        return renamed
+    }
+
+    fun deleteHistoryList(id: String) {
+        history.deleteList(id)
+        syncHistorySnapshot()
+    }
+
+    fun exportHistoryBackup(): ByteArray = history.exportBackup()
+
+    fun importHistoryBackup(data: ByteArray): HistoryImportResult {
+        val result = history.importBackup(data)
+        syncHistorySnapshot()
+        return result
+    }
+
+    private fun syncHistorySnapshot() {
+        val entriesSnap = history.entries
+        val listsSnap = history.lists
+        _uiState.update {
+            it.copy(
+                historyEntries = entriesSnap,
+                historyLists = listsSnap,
+            )
+        }
     }
 
     fun updateGraph(transform: (GraphModel) -> GraphModel) {
@@ -625,7 +682,7 @@ class AppModel(
                 delay(recordDelayMs)
                 if (!isActive || !isCurrentGeneration(generation)) return@launch
                 history.record(lines = lines, exact = exact, decimal = decimal)
-                _uiState.update { it.copy(historyEntries = history.entries) }
+                syncHistorySnapshot()
             }
         }
     }
