@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -699,15 +700,23 @@ fun HistoryView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val emptyRes = when {
-                        entries.isEmpty() -> R.string.history_empty
-                        isOnlySavedFilter -> R.string.history_empty_saved
-                        else -> R.string.history_empty_matches
+                    val (title, description) = when {
+                        entries.isEmpty() -> R.string.history_empty to R.string.history_empty_description
+                        isOnlySavedFilter -> R.string.history_empty_saved to R.string.history_empty_saved_description
+                        else -> R.string.history_empty_matches to R.string.history_empty_matches_description
                     }
                     Text(
-                        text = stringResource(emptyRes),
+                        text = stringResource(title),
+                        color = palette.primaryText,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(description),
                         color = palette.supportingText,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
                     )
                     if (entries.isNotEmpty() && !isOnlySavedFilter) {
                         TextButton(

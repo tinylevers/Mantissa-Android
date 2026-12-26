@@ -29,38 +29,38 @@
     <string name="action_copy_decimal">Copy decimal</string>
     <string name="action_paste">Paste</string>
     <string name="action_use_answer">Use as input</string>
-    <string name="action_expand_graph">Expand graph</string>
-    <string name="action_close_graph">Close full-screen graph</string>
-    <string name="action_reset_view">Reset view</string>
+    <string name="action_expand_graph">Show the graph larger</string>
+    <string name="action_close_graph">Close the large graph</string>
+    <string name="action_reset_view">Reset the graph</string>
 
     <!-- Input & Outcomes -->
-    <string name="input_placeholder">Enter a formula</string>
+    <string name="input_placeholder">Enter an expression or an equation…</string>
     <string name="outcome_incomplete">This isn\'t a complete problem yet.</string>
-    <string name="outcome_no_real_value">Not a real number</string>
+    <string name="outcome_no_real_value">This has no real value.</string>
     <string name="outcome_no_solution">No solution</string>
     <string name="outcome_every_number">Every number</string>
     <string name="outcome_true">True</string>
     <string name="outcome_false">False</string>
-    <string name="outcome_for_any_integer">for any integer %1$s</string>
-    <string name="outcome_for_any_real">for any %1$s</string>
+    <string name="outcome_for_any_integer">%1$s is any integer</string>
+    <string name="outcome_for_any_real">%1$s can be any number</string>
     <string name="outcome_solve_for">Solve for</string>
     <string name="form_expanded">Expanded</string>
     <string name="form_factored">Factored</string>
     <string name="form_simplified">Simplified</string>
-    <string name="form_combined">Combined</string>
+    <string name="form_combined">As one fraction</string>
 
     <!-- Errors -->
-    <string name="error_division_by_zero">Cannot divide by zero.</string>
-    <string name="error_no_real_answer">No real answer.</string>
-    <string name="error_sizes_do_not_fit">Matrix sizes do not fit.</string>
+    <string name="error_division_by_zero">Dividing by zero has no answer.</string>
+    <string name="error_no_real_answer">This has no real answer.</string>
+    <string name="error_sizes_do_not_fit">These sizes do not fit together.</string>
     <string name="error_no_inverse">This matrix has no inverse.</string>
-    <string name="error_too_large">Number is too large to compute.</string>
-    <string name="error_not_supported">Not supported yet.</string>
-    <string name="error_undefined_here">Undefined at this value.</string>
-    <string name="error_does_not_exist">Does not exist.</string>
-    <string name="error_needs_more_data">Needs more data.</string>
-    <string name="error_no_mode">No mode.</string>
-    <string name="error_no_spread">Data has no spread.</string>
+    <string name="error_too_large">This is too large to work out.</string>
+    <string name="error_not_supported">This isn\'t supported yet.</string>
+    <string name="error_undefined_here">This is undefined.</string>
+    <string name="error_does_not_exist">This does not exist: it diverges, or the two sides of a limit disagree.</string>
+    <string name="error_needs_more_data">This needs more values.</string>
+    <string name="error_no_mode">Every value occurs equally often, so there is no mode.</string>
+    <string name="error_no_spread">The values do not vary, so this has no answer.</string>
     <string name="error_too_complex">This expression is too long or too deeply nested.</string>
 
     <!-- Statistics & Regression Report Labels -->
@@ -108,8 +108,8 @@
 
     <string name="key_letters_toggle">abc</string>
     <string name="key_numbers_toggle">123</string>
-    <string name="key_move_left">Move cursor left</string>
-    <string name="key_move_right">Move cursor right</string>
+    <string name="key_move_left">Move left</string>
+    <string name="key_move_right">Move right</string>
     <string name="key_new_line">New line</string>
     <string name="key_clear_all">Clear all</string>
     <string name="key_backspace">Delete</string>
@@ -158,17 +158,17 @@
     <string name="history_clear_filters">Clear filters</string>
     <string name="history_today">Today</string>
     <string name="history_yesterday">Yesterday</string>
-    <string name="history_save">Save calculation</string>
-    <string name="history_unsave">Remove from saved</string>
+    <string name="history_save">Save</string>
+    <string name="history_unsave">Unsave</string>
     <string name="history_edit">Edit</string>
     <string name="history_delete_list">Delete list</string>
     <string name="history_editor_title">Edit problem</string>
     <string name="history_note_label">Note</string>
     <string name="history_note_placeholder">Add a note</string>
     <string name="history_saved_switch">Saved</string>
-    <string name="history_saved_in_list_footer">Problems in a list stay saved.</string>
+    <string name="history_saved_in_list_footer">A problem in a list stays saved.</string>
     <string name="history_list_label">List</string>
-    <string name="history_list_none">None</string>
+    <string name="history_list_none">No list</string>
     <string name="history_new_list">New list…</string>
     <string name="history_share">Share</string>
     <string name="history_delete_button">Delete</string>
@@ -187,15 +187,15 @@
     <string name="history_list_delete_message">Its problems stay, saved.</string>
     <string name="history_export_success_title">History exported</string>
     <string name="history_export_success_message">A backup copy has been saved.</string>
-    <string name="history_export_failed_title">Could not export</string>
+    <string name="history_export_failed_title">Could not save the file</string>
     <string name="history_export_failed_message">Could not write the backup file.</string>
-    <string name="history_import_title">History imported</string>
-    <string name="history_import_summary" tools:ignore="PluralsCandidate">Added %1$d, already here %2$d, lists added %3$d.</string>
-    <string name="history_import_failed_title">Could not import</string>
-    <string name="history_import_error_not_a_history">This file is not a Mantissa history backup.</string>
-    <string name="history_import_error_newer_version">This backup was made by a newer version of Mantissa.</string>
-    <string name="history_import_error_too_large">This backup file is too large to import.</string>
-    <string name="history_import_error_read">Could not read the selected file.</string>
+    <string name="history_import_title">Imported</string>
+    <string name="history_import_summary" tools:ignore="PluralsCandidate">%1$d problems added, %2$d were already in the history.</string>
+    <string name="history_import_failed_title">Could not import the file</string>
+    <string name="history_import_error_not_a_history">This is not a history that Mantissa made.</string>
+    <string name="history_import_error_newer_version">This file was made by a newer version of Mantissa.</string>
+    <string name="history_import_error_too_large">This file is too large.</string>
+    <string name="history_import_error_read">The file could not be read.</string>
     <string name="history_kind_arithmetic">Arithmetic</string>
     <string name="history_kind_algebra">Algebra</string>
     <string name="history_kind_functions">Functions</string>
@@ -207,9 +207,7 @@
 
     <!-- Settings & About -->
     <string name="settings_title">Settings</string>
-    <string name="settings_calculation_section">Calculation</string>
     <string name="settings_digits_label">Significant digits</string>
-    <string name="settings_digits_value" tools:ignore="PluralsCandidate">%1$d digits</string>
     <string name="settings_keyboard_section">Keyboard</string>
     <string name="settings_language_section">Language</string>
     <string name="settings_language_system">System default</string>
@@ -218,7 +216,7 @@
     <string name="settings_about_section">About</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_copyright">Copyright (c) 2026 Kosuke Satake</string>
-    <string name="settings_offline_note">Works completely offline. No ads, no accounts, no network access.</string>
+    <string name="settings_offline_note">Everything is worked out on this device. Nothing is sent anywhere, and there are no accounts, ads or tracking.</string>
     <string name="settings_licence">Licence (GPL-3.0)</string>
     <string name="settings_third_party">Third-party licences</string>
     <string name="settings_source_code">Source code</string>
@@ -233,10 +231,10 @@
     <string name="graph_label">Graph</string>
     <string name="graph_action_zoom_in">Zoom in</string>
     <string name="graph_action_zoom_out">Zoom out</string>
-    <string name="graph_action_pan_left">Pan left</string>
-    <string name="graph_action_pan_right">Pan right</string>
-    <string name="graph_action_pan_up">Pan up</string>
-    <string name="graph_action_pan_down">Pan down</string>
+    <string name="graph_action_pan_left">Move the graph left</string>
+    <string name="graph_action_pan_right">Move the graph right</string>
+    <string name="graph_action_pan_up">Move the graph up</string>
+    <string name="graph_action_pan_down">Move the graph down</string>
     <string name="graph_point_root">Root</string>
     <string name="graph_point_x_intercept">x-intercept</string>
     <string name="graph_point_y_intercept">y-intercept</string>
@@ -349,4 +347,14 @@
     <string name="spoken_vector_fmt" tools:ignore="PluralsCandidate">vector with %1$d entries: %2$s</string>
     <string name="spoken_matrix_row_fmt">row %1$d: %2$s.</string>
     <string name="spoken_matrix_fmt" tools:ignore="PluralsCandidate">matrix with %1$d rows and %2$d columns. %3$s</string>
+    <string name="outcome_every_number_solution">Every number is a solution.</string>
+    <string name="outcome_every_number_except">Every number is a solution, except:</string>
+    <string name="outcome_or">or</string>
+    <string name="history_empty_description">Problems you work out show up here.</string>
+    <string name="history_empty_saved_description">Tap the star on a problem to keep it here.</string>
+    <string name="history_empty_matches_description">Loosen the search or one of the filters.</string>
+    <string name="settings_angle_section">Angles</string>
+    <string name="settings_angle_footer">The degree sign always means degrees: cos(30°) is the same in both. Without it, cos(30) follows this setting.</string>
+    <string name="settings_decimals_section">Decimals</string>
+    <string name="settings_keyboard_footer">Which pages of keys the keyboard shows, as the modes of a calculator do. Every function can still be typed, and answers do not depend on the mode.</string>
 </resources>

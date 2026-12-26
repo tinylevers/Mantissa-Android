@@ -8,12 +8,12 @@
     <string name="angle_unit_label">角度の単位</string>
     <string name="angle_radians">ラジアン</string>
     <string name="angle_degrees">度</string>
-    <string name="keyboard_mode_label">キーボードモード</string>
+    <string name="keyboard_mode_label">キーボードのモード</string>
     <string name="mode_standard_chip">標準</string>
     <string name="mode_matrix_chip">行列</string>
     <string name="mode_statistics_chip">統計</string>
     <string name="mode_standard_title">標準</string>
-    <string name="mode_matrix_title">行列・ベクトル</string>
+    <string name="mode_matrix_title">行列</string>
     <string name="mode_statistics_title">統計・確率</string>
     <string name="action_history">履歴</string>
     <string name="action_settings">設定</string>
@@ -28,43 +28,43 @@
     <string name="action_copy_exact">厳密値をコピー</string>
     <string name="action_copy_decimal">小数をコピー</string>
     <string name="action_paste">貼り付け</string>
-    <string name="action_use_answer">答えを入力に使う</string>
-    <string name="action_expand_graph">グラフを拡大</string>
-    <string name="action_close_graph">全画面グラフを閉じる</string>
-    <string name="action_reset_view">表示をリセット</string>
+    <string name="action_use_answer">入力に使う</string>
+    <string name="action_expand_graph">グラフを大きく表示</string>
+    <string name="action_close_graph">大きなグラフを閉じる</string>
+    <string name="action_reset_view">グラフを元に戻す</string>
 
     <!-- Input & Outcomes -->
-    <string name="input_placeholder">数式を入力</string>
-    <string name="outcome_incomplete">まだ式が完成していません．</string>
-    <string name="outcome_no_real_value">実数ではありません</string>
+    <string name="input_placeholder">式か方程式を入力してください…</string>
+    <string name="outcome_incomplete">まだ式が途中です．</string>
+    <string name="outcome_no_real_value">実数の値はありません．</string>
     <string name="outcome_no_solution">解なし</string>
     <string name="outcome_every_number">すべての数</string>
-    <string name="outcome_true">真</string>
-    <string name="outcome_false">偽</string>
-    <string name="outcome_for_any_integer">%1$s は任意の整数</string>
-    <string name="outcome_for_any_real">%1$s は任意の実数</string>
+    <string name="outcome_true">正しい</string>
+    <string name="outcome_false">正しくない</string>
+    <string name="outcome_for_any_integer">%1$s は任意の整数です</string>
+    <string name="outcome_for_any_real">%1$s は任意の数です</string>
     <string name="outcome_solve_for">解く変数</string>
     <string name="form_expanded">展開</string>
     <string name="form_factored">因数分解</string>
     <string name="form_simplified">約分・簡約</string>
-    <string name="form_combined">通分</string>
+    <string name="form_combined">1 つの分数にまとめる</string>
 
     <!-- Errors -->
     <string name="error_division_by_zero">0 で割ることはできません．</string>
-    <string name="error_no_real_answer">実数の答えがありません．</string>
-    <string name="error_sizes_do_not_fit">行列のサイズが合いません．</string>
-    <string name="error_no_inverse">逆行列が存在しません．</string>
+    <string name="error_no_real_answer">この式には実数の答えがありません．</string>
+    <string name="error_sizes_do_not_fit">大きさが合わないので計算できません．</string>
+    <string name="error_no_inverse">この行列には逆行列がありません．</string>
     <string name="error_too_large">大きすぎて計算できません．</string>
-    <string name="error_not_supported">まだ対応していません．</string>
-    <string name="error_undefined_here">この値では定義されません．</string>
-    <string name="error_does_not_exist">存在しません．</string>
-    <string name="error_needs_more_data">データが不足しています．</string>
-    <string name="error_no_mode">最頻値がありません．</string>
-    <string name="error_no_spread">データのばらつきがありません．</string>
+    <string name="error_not_supported">この計算にはまだ対応していません．</string>
+    <string name="error_undefined_here">これは定義されません．</string>
+    <string name="error_does_not_exist">存在しません(発散する，または極限の左右が一致しません)．</string>
+    <string name="error_needs_more_data">値の数が足りないので計算できません．</string>
+    <string name="error_no_mode">どの値も同じ回数だけ現れるので，最頻値はありません．</string>
+    <string name="error_no_spread">値にばらつきがないので，答えは出ません．</string>
     <string name="error_too_complex">式が長すぎるか，入れ子が深すぎます．</string>
 
     <!-- Statistics & Regression Report Labels -->
-    <string name="report_count">データ数</string>
+    <string name="report_count">個数</string>
     <string name="report_mean">平均</string>
     <string name="report_total">合計</string>
     <string name="report_sum_of_squares">二乗和</string>
@@ -76,8 +76,8 @@
     <string name="report_third_quartile">第3四分位数</string>
     <string name="report_maximum">最大値</string>
     <string name="report_mode">最頻値</string>
-    <string name="report_line">回帰直線</string>
-    <string name="report_curve">回帰曲線</string>
+    <string name="report_line">直線</string>
+    <string name="report_curve">曲線</string>
     <string name="report_slope">傾き</string>
     <string name="report_intercept">切片</string>
     <string name="report_correlation">相関係数 r</string>
@@ -87,7 +87,7 @@
     <string name="page_basic">基本</string>
     <string name="page_functions">関数</string>
     <string name="page_trigonometry">三角</string>
-    <string name="page_calculus">微積</string>
+    <string name="page_calculus">微積分</string>
     <string name="page_matrix">行列</string>
     <string name="page_statistics">統計</string>
     <string name="page_probability">確率</string>
@@ -95,7 +95,7 @@
     <string name="page_greek">ギリシャ</string>
     <string name="page_symbols">記号</string>
 
-    <string name="spoken_page_basic">基本キー</string>
+    <string name="spoken_page_basic">基本のキー</string>
     <string name="spoken_page_functions">関数と対数</string>
     <string name="spoken_page_trigonometry">三角関数</string>
     <string name="spoken_page_calculus">微積分</string>
@@ -108,25 +108,25 @@
 
     <string name="key_letters_toggle">abc</string>
     <string name="key_numbers_toggle">123</string>
-    <string name="key_move_left">カーソルを左へ移動</string>
-    <string name="key_move_right">カーソルを右へ移動</string>
+    <string name="key_move_left">左へ移動</string>
+    <string name="key_move_right">右へ移動</string>
     <string name="key_new_line">改行</string>
     <string name="key_clear_all">すべて消去</string>
     <string name="key_backspace">削除</string>
-    <string name="key_shift">大文字切替</string>
+    <string name="key_shift">シフト</string>
     <string name="key_fraction">分数</string>
     <string name="key_square_root">平方根</string>
     <string name="key_nth_root">n 乗根</string>
     <string name="key_power">べき乗</string>
-    <string name="key_group">括弧</string>
+    <string name="key_group">かっこ</string>
     <string name="key_absolute">絶対値</string>
     <string name="key_logarithm">底つき対数</string>
-    <string name="key_add_row">+ 行</string>
-    <string name="key_remove_row">− 行</string>
-    <string name="key_add_column">+ 列</string>
-    <string name="key_remove_column">− 列</string>
-    <string name="key_column_data">データ列</string>
-    <string name="key_table_data">データ表</string>
+    <string name="key_add_row">＋行</string>
+    <string name="key_remove_row">−行</string>
+    <string name="key_add_column">＋列</string>
+    <string name="key_remove_column">−列</string>
+    <string name="key_column_data">データの列</string>
+    <string name="key_table_data">データの表</string>
     <string name="key_matrix_2x2">2行2列の行列</string>
     <string name="key_matrix_3x3">3行3列の行列</string>
     <string name="key_vector_3">3要素のベクトル</string>
@@ -151,14 +151,14 @@
     <string name="history_filter_kind_label">種類で絞り込み</string>
     <string name="history_filter_all_lists">すべてのリスト</string>
     <string name="history_filter_list_label">リストで絞り込み</string>
-    <string name="history_filter_count" tools:ignore="PluralsCandidate">%2$d 問中 %1$d 問</string>
-    <string name="history_empty">履歴はまだありません</string>
-    <string name="history_empty_saved">保存した問題はまだありません</string>
-    <string name="history_empty_matches">一致する履歴はありません</string>
+    <string name="history_filter_count" tools:ignore="PluralsCandidate">%2$d 件中 %1$d 件</string>
+    <string name="history_empty">まだ履歴がありません</string>
+    <string name="history_empty_saved">保存した問題はありません</string>
+    <string name="history_empty_matches">見つかりません</string>
     <string name="history_clear_filters">絞り込みを解除</string>
     <string name="history_today">今日</string>
     <string name="history_yesterday">昨日</string>
-    <string name="history_save">計算を保存</string>
+    <string name="history_save">保存</string>
     <string name="history_unsave">保存を解除</string>
     <string name="history_edit">編集</string>
     <string name="history_delete_list">リストを削除</string>
@@ -166,9 +166,9 @@
     <string name="history_note_label">メモ</string>
     <string name="history_note_placeholder">メモを入力</string>
     <string name="history_saved_switch">保存済み</string>
-    <string name="history_saved_in_list_footer">リスト内の問題は保存されたままになります．</string>
+    <string name="history_saved_in_list_footer">リストに入れた問題は，保存済みのまま残ります．</string>
     <string name="history_list_label">リスト</string>
-    <string name="history_list_none">なし</string>
+    <string name="history_list_none">リストなし</string>
     <string name="history_new_list">新しいリスト…</string>
     <string name="history_share">共有</string>
     <string name="history_delete_button">削除</string>
@@ -180,22 +180,22 @@
     <string name="history_list_row_count_one">1 問</string>
     <string name="history_list_row_count" tools:ignore="PluralsCandidate">%1$d 問</string>
     <string name="history_list_new_title">新しいリスト</string>
-    <string name="history_list_rename_title">リスト名を変更</string>
+    <string name="history_list_rename_title">リストの名前を変更</string>
     <string name="history_list_name_placeholder">リスト名</string>
     <string name="history_list_name_exists">同じ名前のリストがすでにあります．</string>
     <string name="history_list_delete_title">「%1$s」を削除しますか？</string>
-    <string name="history_list_delete_message">リスト内の問題は保存されたまま残ります．</string>
+    <string name="history_list_delete_message">リストの中の問題は，保存済みのまま残ります．</string>
     <string name="history_export_success_title">履歴を書き出しました</string>
     <string name="history_export_success_message">バックアップファイルを保存しました．</string>
-    <string name="history_export_failed_title">書き出せませんでした</string>
+    <string name="history_export_failed_title">ファイルを保存できませんでした</string>
     <string name="history_export_failed_message">バックアップファイルに書き込めませんでした．</string>
-    <string name="history_import_title">履歴を取り込みました</string>
-    <string name="history_import_summary" tools:ignore="PluralsCandidate">%1$d 問を追加，%2$d 問は既存，%3$d 個のリストを追加しました．</string>
-    <string name="history_import_failed_title">取り込めませんでした</string>
-    <string name="history_import_error_not_a_history">このファイルは Mantissa の履歴バックアップではありません．</string>
-    <string name="history_import_error_newer_version">このバックアップは新しいバージョンの Mantissa で作成されました．</string>
-    <string name="history_import_error_too_large">ファイルが大きすぎて取り込めません．</string>
-    <string name="history_import_error_read">選択したファイルを読み込めませんでした．</string>
+    <string name="history_import_title">取り込みました</string>
+    <string name="history_import_summary" tools:ignore="PluralsCandidate">%1$d 件を追加しました．%2$d 件は，すでに履歴にありました．</string>
+    <string name="history_import_failed_title">ファイルを取り込めませんでした</string>
+    <string name="history_import_error_not_a_history">Mantissa が作った履歴ではありません．</string>
+    <string name="history_import_error_newer_version">このファイルは，より新しい版の Mantissa で作られています．</string>
+    <string name="history_import_error_too_large">ファイルが大きすぎます．</string>
+    <string name="history_import_error_read">ファイルを読めませんでした．</string>
     <string name="history_kind_arithmetic">算術</string>
     <string name="history_kind_algebra">代数</string>
     <string name="history_kind_functions">関数</string>
@@ -207,18 +207,16 @@
 
     <!-- Settings & About -->
     <string name="settings_title">設定</string>
-    <string name="settings_calculation_section">計算</string>
-    <string name="settings_digits_label">有効桁数</string>
-    <string name="settings_digits_value" tools:ignore="PluralsCandidate">%1$d 桁</string>
+    <string name="settings_digits_label">有効数字</string>
     <string name="settings_keyboard_section">キーボード</string>
     <string name="settings_language_section">言語</string>
-    <string name="settings_language_system">システム設定に従う</string>
+    <string name="settings_language_system">システムの設定に従う</string>
     <string name="settings_language_english">English</string>
     <string name="settings_language_japanese">日本語</string>
     <string name="settings_about_section">このアプリについて</string>
     <string name="settings_version">バージョン %1$s</string>
     <string name="settings_copyright">Copyright (c) 2026 Kosuke Satake</string>
-    <string name="settings_offline_note">完全にオフラインで動作します．広告・アカウント・通信は一切ありません．</string>
+    <string name="settings_offline_note">計算はすべてこの端末の中で行います．何も送信せず，アカウント・広告・トラッキングもありません．</string>
     <string name="settings_licence">ライセンス (GPL-3.0)</string>
     <string name="settings_third_party">サードパーティライセンス</string>
     <string name="settings_source_code">ソースコード</string>
@@ -233,10 +231,10 @@
     <string name="graph_label">グラフ</string>
     <string name="graph_action_zoom_in">拡大</string>
     <string name="graph_action_zoom_out">縮小</string>
-    <string name="graph_action_pan_left">左へ移動</string>
-    <string name="graph_action_pan_right">右へ移動</string>
-    <string name="graph_action_pan_up">上へ移動</string>
-    <string name="graph_action_pan_down">下へ移動</string>
+    <string name="graph_action_pan_left">グラフを左へ動かす</string>
+    <string name="graph_action_pan_right">グラフを右へ動かす</string>
+    <string name="graph_action_pan_up">グラフを上へ動かす</string>
+    <string name="graph_action_pan_down">グラフを下へ動かす</string>
     <string name="graph_point_root">零点</string>
     <string name="graph_point_x_intercept">x 切片</string>
     <string name="graph_point_y_intercept">y 切片</string>
@@ -245,11 +243,11 @@
     <string name="graph_point_intersection">交点</string>
     <string name="graph_summary_one_curve">曲線が 1 本のグラフ．</string>
     <string name="graph_summary_many_curves" tools:ignore="PluralsCandidate">曲線が %1$d 本のグラフ．</string>
-    <string name="graph_summary_range">x は %1$s から %2$s，y は %3$s から %4$s を表示しています．</string>
+    <string name="graph_summary_range">表示範囲は，x が %1$s から %2$s，y が %3$s から %4$s です．</string>
     <string name="graph_summary_one_data_point">データ点が 1 個あります．</string>
     <string name="graph_summary_many_data_points" tools:ignore="PluralsCandidate">データ点が %1$d 個あります．</string>
     <string name="graph_summary_point_coords">(%1$s，%2$s)</string>
-    <string name="graph_summary_root_at">零点は %1$s．</string>
+    <string name="graph_summary_root_at">解は %1$s．</string>
     <string name="graph_summary_x_intercept_at">x 切片は %1$s．</string>
     <string name="graph_summary_y_intercept_at">y 切片は %1$s．</string>
     <string name="graph_summary_minimum_at">極小は %1$s．</string>
@@ -278,32 +276,32 @@
     <string name="spoken_sym_minus">マイナス</string>
     <string name="spoken_sym_plus">プラス</string>
     <string name="spoken_sym_times">かける</string>
-    <string name="spoken_sym_divided_by">割る</string>
+    <string name="spoken_sym_divided_by">わる</string>
     <string name="spoken_sym_equals">イコール</string>
-    <string name="spoken_sym_less_than">小なり</string>
-    <string name="spoken_sym_greater_than">大なり</string>
-    <string name="spoken_sym_less_equal">小なりイコール</string>
-    <string name="spoken_sym_greater_equal">大なりイコール</string>
-    <string name="spoken_sym_not_equal">ノットイコール</string>
+    <string name="spoken_sym_less_than">より小さい</string>
+    <string name="spoken_sym_greater_than">より大きい</string>
+    <string name="spoken_sym_less_equal">以下</string>
+    <string name="spoken_sym_greater_equal">以上</string>
+    <string name="spoken_sym_not_equal">イコールではない</string>
     <string name="spoken_sym_approximately">約</string>
     <string name="spoken_sym_pi">パイ</string>
     <string name="spoken_sym_infinity">無限大</string>
     <string name="spoken_sym_degrees">度</string>
-    <string name="spoken_sym_factorial">の階乗</string>
+    <string name="spoken_sym_factorial">階乗</string>
     <string name="spoken_sym_percent">パーセント</string>
     <string name="spoken_sym_comma">コンマ</string>
     <string name="spoken_sym_semicolon">セミコロン</string>
-    <string name="spoken_sym_power">のべき乗</string>
-    <string name="spoken_sym_over">分の</string>
-    <string name="spoken_sym_bar">縦棒</string>
-    <string name="spoken_sym_open_bracket">開き角括弧</string>
-    <string name="spoken_sym_close_bracket">閉じ角括弧</string>
-    <string name="spoken_sym_open_brace">開き波括弧</string>
-    <string name="spoken_sym_close_brace">閉じ波括弧</string>
-    <string name="spoken_sym_open_paren">括弧</string>
-    <string name="spoken_sym_close_paren">括弧閉じ</string>
-    <string name="spoken_sym_squared">の2乗</string>
-    <string name="spoken_sym_cubed">の3乗</string>
+    <string name="spoken_sym_power">べき乗</string>
+    <string name="spoken_sym_over">スラッシュ</string>
+    <string name="spoken_sym_bar">縦線</string>
+    <string name="spoken_sym_open_bracket">角かっこ開き</string>
+    <string name="spoken_sym_close_bracket">角かっこ閉じ</string>
+    <string name="spoken_sym_open_brace">波かっこ開き</string>
+    <string name="spoken_sym_close_brace">波かっこ閉じ</string>
+    <string name="spoken_sym_open_paren">かっこ開き</string>
+    <string name="spoken_sym_close_paren">かっこ閉じ</string>
+    <string name="spoken_sym_squared">2乗</string>
+    <string name="spoken_sym_cubed">3乗</string>
     <string name="spoken_sym_sup_one">1</string>
     <string name="spoken_sym_union">和集合</string>
     <string name="spoken_fn_sin">サイン</string>
@@ -312,9 +310,9 @@
     <string name="spoken_fn_asin">アークサイン</string>
     <string name="spoken_fn_acos">アークコサイン</string>
     <string name="spoken_fn_atan">アークタンジェント</string>
-    <string name="spoken_fn_sinh">双曲線サイン</string>
-    <string name="spoken_fn_cosh">双曲線コサイン</string>
-    <string name="spoken_fn_tanh">双曲線タンジェント</string>
+    <string name="spoken_fn_sinh">ハイパボリックサイン</string>
+    <string name="spoken_fn_cosh">ハイパボリックコサイン</string>
+    <string name="spoken_fn_tanh">ハイパボリックタンジェント</string>
     <string name="spoken_fn_ln">自然対数</string>
     <string name="spoken_fn_log">対数</string>
     <string name="spoken_fn_exp">指数関数</string>
@@ -328,25 +326,35 @@
     <string name="spoken_fn_inverse">逆行列</string>
     <string name="spoken_fn_transpose">転置</string>
     <string name="spoken_fn_trace">トレース</string>
-    <string name="spoken_fn_rank">階数</string>
+    <string name="spoken_fn_rank">ランク</string>
     <string name="spoken_squared_fmt">%1$sの2乗</string>
     <string name="spoken_cubed_fmt">%1$sの3乗</string>
     <string name="spoken_power_fmt">%1$sの%2$s乗</string>
     <string name="spoken_fraction_simple">%2$s分の%1$s</string>
-    <string name="spoken_fraction_compound">分数 %1$s，分数終わり</string>
+    <string name="spoken_fraction_compound">分数 %1$s 分数終わり</string>
     <string name="spoken_nth_root">%2$sの%1$s乗根</string>
     <string name="spoken_sqrt_simple">%1$sの平方根</string>
-    <string name="spoken_sqrt_compound">%1$sの平方根，根号終わり</string>
-    <string name="spoken_group_fmt">括弧 %1$s 括弧閉じ</string>
-    <string name="spoken_function_fmt">%2$sの%1$s</string>
+    <string name="spoken_sqrt_compound">平方根 %1$s 平方根終わり</string>
+    <string name="spoken_group_fmt">かっこ開き %1$s かっこ閉じ</string>
+    <string name="spoken_function_fmt">%1$s %2$s</string>
     <string name="spoken_abs_fmt">%1$sの絶対値</string>
-    <string name="spoken_log_base_fmt">%1$sを底とする%2$sの対数</string>
+    <string name="spoken_log_base_fmt">底%1$sの%2$sの対数</string>
     <string name="spoken_integral_indef_fmt">%1$sを%2$sで積分</string>
     <string name="spoken_integral_def_fmt">%1$sを%2$sで%3$sから%4$sまで積分</string>
-    <string name="spoken_sum_fmt">%2$sが%3$sから%4$sまでの%1$sの総和</string>
-    <string name="spoken_limit_fmt">%2$sが%3$sに近づくときの%1$sの極限</string>
-    <string name="spoken_derivative_fmt">%1$sを%2$sで微分</string>
-    <string name="spoken_vector_fmt" tools:ignore="PluralsCandidate">%1$d要素のベクトル：%2$s</string>
+    <string name="spoken_sum_fmt">%2$sを%3$sから%4$sまで動かしたときの%1$sの和</string>
+    <string name="spoken_limit_fmt">%2$sを%3$sに近づけたときの%1$sの極限</string>
+    <string name="spoken_derivative_fmt">%1$sの%2$sによる微分</string>
+    <string name="spoken_vector_fmt" tools:ignore="PluralsCandidate">%1$d個の成分のベクトル：%2$s</string>
     <string name="spoken_matrix_row_fmt">%1$d行目：%2$s．</string>
     <string name="spoken_matrix_fmt" tools:ignore="PluralsCandidate">%1$d行%2$d列の行列．%3$s</string>
+    <string name="outcome_every_number_solution">すべての数が解です．</string>
+    <string name="outcome_every_number_except">次を除くすべての数が解です:</string>
+    <string name="outcome_or">または</string>
+    <string name="history_empty_description">解いた問題がここに表示されます．</string>
+    <string name="history_empty_saved_description">問題の星印をタップすると，ここに残せます．</string>
+    <string name="history_empty_matches_description">検索語か絞り込みを，ゆるめてください．</string>
+    <string name="settings_angle_section">角度</string>
+    <string name="settings_angle_footer">度の記号 ° はつねに度を表すので，cos(30°) はどちらでも同じです．記号がない cos(30) はこの設定に従います．</string>
+    <string name="settings_decimals_section">小数</string>
+    <string name="settings_keyboard_footer">キーボードにどのページを出すかを，関数電卓のモードのように切り替えます．どの関数も入力できますし，答えはモードによって変わりません．</string>
 </resources>

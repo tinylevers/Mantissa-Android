@@ -18,19 +18,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +66,6 @@ import dev.kosuke.mantissa.model.AppLinks
 import dev.kosuke.mantissa.model.KeyboardMode
 import dev.kosuke.mantissa.model.SettingsStorage
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
-import kotlin.math.roundToInt
 
 /**
  * Settings and About screen: angle unit, significant digits (4..50), keyboard mode,
@@ -137,99 +134,43 @@ fun SettingsView(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Calculation section: Angle unit + Significant digits
-            SettingsSection(title = stringResource(R.string.settings_calculation_section)) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+            SettingsSection(
+                title = stringResource(R.string.settings_angle_section),
+                footer = stringResource(R.string.settings_angle_footer),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.keyboardPanel)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.angle_unit_label),
-                        color = palette.primaryText,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
+                    AngleOptionChip(
+                        label = stringResource(R.string.angle_radians),
+                        selected = angleUnit == AngleUnit.Radians,
+                        onClick = { onAngleUnitChange(AngleUnit.Radians) },
+                        modifier = Modifier.weight(1f),
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(palette.keyboardPanel)
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        AngleOptionChip(
-                            label = stringResource(R.string.angle_radians),
-                            selected = angleUnit == AngleUnit.Radians,
-                            onClick = { onAngleUnitChange(AngleUnit.Radians) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        AngleOptionChip(
-                            label = stringResource(R.string.angle_degrees),
-                            selected = angleUnit == AngleUnit.Degrees,
-                            onClick = { onAngleUnitChange(AngleUnit.Degrees) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
-                    HorizontalDivider(color = palette.divider)
-
-                    val clampedDigits = decimalDigits.coerceIn(
-                        SettingsStorage.MIN_DIGITS,
-                        SettingsStorage.MAX_DIGITS,
+                    AngleOptionChip(
+                        label = stringResource(R.string.angle_degrees),
+                        selected = angleUnit == AngleUnit.Degrees,
+                        onClick = { onAngleUnitChange(AngleUnit.Degrees) },
+                        modifier = Modifier.weight(1f),
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_digits_label),
-                            color = palette.primaryText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_digits_value, clampedDigits),
-                            color = palette.accentText,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        StepperButton(
-                            symbol = "−",
-                            enabled = clampedDigits > SettingsStorage.MIN_DIGITS,
-                            contentDescription = "${stringResource(R.string.settings_digits_label)} -1",
-                            onClick = { onDecimalDigitsChange(clampedDigits - 1) },
-                        )
-                        Slider(
-                            value = clampedDigits.toFloat(),
-                            onValueChange = { onDecimalDigitsChange(it.roundToInt()) },
-                            valueRange = SettingsStorage.MIN_DIGITS.toFloat()..SettingsStorage.MAX_DIGITS.toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = palette.accent,
-                                activeTrackColor = palette.accent,
-                                inactiveTrackColor = palette.keyboardPanel,
-                            ),
-                            modifier = Modifier.weight(1f),
-                        )
-                        StepperButton(
-                            symbol = "+",
-                            enabled = clampedDigits < SettingsStorage.MAX_DIGITS,
-                            contentDescription = "${stringResource(R.string.settings_digits_label)} +1",
-                            onClick = { onDecimalDigitsChange(clampedDigits + 1) },
-                        )
-                    }
                 }
             }
 
+            SettingsSection(title = stringResource(R.string.settings_decimals_section)) {
+                DigitsRow(digits = decimalDigits, onSelect = onDecimalDigitsChange)
+            }
+
             // Keyboard mode section
-            SettingsSection(title = stringResource(R.string.settings_keyboard_section)) {
+            SettingsSection(
+                title = stringResource(R.string.settings_keyboard_section),
+                footer = stringResource(R.string.settings_keyboard_footer),
+            ) {
                 Column {
                     KeyboardMode.entries.forEachIndexed { index, mode ->
                         if (index > 0) HorizontalDivider(color = palette.divider)
@@ -345,6 +286,7 @@ fun SettingsView(
 @Composable
 private fun SettingsSection(
     title: String,
+    footer: String? = null,
     content: @Composable () -> Unit,
 ) {
     val palette = LocalMantissaPalette.current
@@ -367,6 +309,15 @@ private fun SettingsSection(
                 .border(1.dp, palette.divider, shape),
         ) {
             content()
+        }
+        footer?.let {
+            Text(
+                text = it,
+                color = palette.supportingText,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
     }
 }
@@ -404,34 +355,57 @@ private fun AngleOptionChip(
     }
 }
 
+/** The numbers of significant digits offered, as in the iOS app. A stored number outside them stays until one is picked. */
+private val DIGIT_CHOICES = listOf(6, 8, 10, 12, 15, 20, 30)
+
 @Composable
-private fun StepperButton(
-    symbol: String,
-    enabled: Boolean,
-    contentDescription: String,
-    onClick: () -> Unit,
+private fun DigitsRow(
+    digits: Int,
+    onSelect: (Int) -> Unit,
 ) {
     val palette = LocalMantissaPalette.current
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(palette.keyboardPanel)
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = contentDescription,
-                onClick = onClick,
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable(role = Role.DropdownList) { expanded = true }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_digits_label),
+                color = palette.primaryText,
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f),
             )
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = symbol,
-            color = if (enabled) palette.primaryText else palette.supportingText.copy(alpha = 0.4f),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+            Text(
+                text = "$digits ▾",
+                color = palette.accentText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Box(modifier = Modifier.align(Alignment.BottomEnd)) {
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                for (choice in DIGIT_CHOICES) {
+                    DropdownMenuItem(
+                        text = { Text(choice.toString()) },
+                        trailingIcon = if (choice == digits) {
+                            { Text("✓") }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(choice)
+                        },
+                        modifier = Modifier.semantics { selected = choice == digits },
+                    )
+                }
+            }
+        }
     }
 }
 

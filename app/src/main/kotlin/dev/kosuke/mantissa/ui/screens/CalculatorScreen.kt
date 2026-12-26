@@ -1331,7 +1331,6 @@ private fun SolutionsCard(
     val words = outcomeWords()
     val resolveCaption: (ReportCaption) -> String = words::caption
     val noSolutionText = words.noSolution
-    val everyNumberText = words.everyNumber
     val trueText = words.trueText
     val falseText = words.falseText
     val copyText = remember(solutions, words) { solutions.copyText(words) }
@@ -1408,7 +1407,13 @@ private fun SolutionsCard(
             }
             SolutionsDisplay.Kind.Everything -> {
                 Text(
-                    text = everyNumberText,
+                    text = stringResource(
+                        if (solutions.lines.isEmpty()) {
+                            R.string.outcome_every_number_solution
+                        } else {
+                            R.string.outcome_every_number_except
+                        },
+                    ),
                     color = palette.primaryText,
                     fontSize = (20f * contentScale).sp,
                 )
@@ -1462,7 +1467,14 @@ private fun SolutionsCard(
                 )
             }
             SolutionsDisplay.Kind.Intervals -> {
-                for (line in solutions.lines) {
+                solutions.lines.forEachIndexed { index, line ->
+                    if (index > 0) {
+                        Text(
+                            text = stringResource(R.string.outcome_or),
+                            color = palette.supportingText,
+                            fontSize = (16f * contentScale).sp,
+                        )
+                    }
                     SolutionLineView(
                         line = line,
                         captionTitle = line.caption?.let(resolveCaption),
