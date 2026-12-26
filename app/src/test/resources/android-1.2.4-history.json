@@ -1,0 +1,67 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "id": "2389d307-c545-4148-8595-4e5219da59d0",
+      "timestampMillis": 1790000366123,
+      "lines": [[{"type":"group","content":[{"type":"symbol","text":"2"},{"type":"symbol","text":"x"},{"type":"symbol","text":"+"},{"type":"symbol","text":"1"}]},{"type":"group","content":[{"type":"symbol","text":"x"},{"type":"symbol","text":"−"},{"type":"symbol","text":"3"}]}]],
+      "exact": [{"type":"group","content":[{"type":"symbol","text":"x"},{"type":"symbol","text":"−"},{"type":"symbol","text":"3"}]},{"type":"group","content":[{"type":"symbol","text":"2"},{"type":"symbol","text":"x"},{"type":"symbol","text":"+"},{"type":"symbol","text":"1"}]}],
+      "decimal": null,
+      "isSaved": false,
+      "kind": "algebra"
+    },
+    {
+      "id": "46a27498-1ce0-4e31-aee8-4f6c0b85b755",
+      "timestampMillis": 1790000305123,
+      "lines": [[{"type":"function","name":"sin","argument":[{"type":"fraction","numerator":[{"type":"symbol","text":"π"}],"denominator":[{"type":"symbol","text":"6"}]}]},{"type":"absolute","content":[{"type":"symbol","text":"−"},{"type":"symbol","text":"3"}]}]],
+      "exact": [{"type":"fraction","numerator":[{"type":"symbol","text":"3"}],"denominator":[{"type":"symbol","text":"2"}]}],
+      "decimal": [{"type":"symbol","text":"1"},{"type":"symbol","text":"."},{"type":"symbol","text":"5"}],
+      "isSaved": true,
+      "kind": "functions",
+      "listId": "13571a50-ee31-4082-a3a7-3edf65c99bc7"
+    },
+    {
+      "id": "0466887a-e6e2-463f-8f3f-4f0ae1f8f48b",
+      "timestampMillis": 1790000244123,
+      "lines": [[{"type":"matrix","rows":2,"columns":2,"cells":[[{"type":"symbol","text":"1"}],[{"type":"symbol","text":"2"}],[{"type":"symbol","text":"3"}],[{"type":"symbol","text":"4"}]]},{"type":"superscript","content":[{"type":"symbol","text":"−"},{"type":"symbol","text":"1"}]}]],
+      "exact": [{"type":"matrix","rows":2,"columns":2,"cells":[[{"type":"symbol","text":"−"},{"type":"symbol","text":"2"}],[{"type":"symbol","text":"1"}],[{"type":"fraction","numerator":[{"type":"symbol","text":"3"}],"denominator":[{"type":"symbol","text":"2"}]}],[{"type":"symbol","text":"−"},{"type":"fraction","numerator":[{"type":"symbol","text":"1"}],"denominator":[{"type":"symbol","text":"2"}]}]]}],
+      "decimal": [{"type":"matrix","rows":2,"columns":2,"cells":[[{"type":"symbol","text":"−"},{"type":"symbol","text":"2"}],[{"type":"symbol","text":"1"}],[{"type":"symbol","text":"1"},{"type":"symbol","text":"."},{"type":"symbol","text":"5"}],[{"type":"symbol","text":"−"},{"type":"symbol","text":"0"},{"type":"symbol","text":"."},{"type":"symbol","text":"5"}]]}],
+      "isSaved": false,
+      "kind": "matrices",
+      "note": "old note"
+    },
+    {
+      "id": "0993101c-d574-44f4-a44c-c741d6ae5354",
+      "timestampMillis": 1790000183123,
+      "lines": [[{"type":"calculus","kind":"integral","slots":[[{"type":"symbol","text":"x"},{"type":"superscript","content":[{"type":"symbol","text":"2"}]}],[{"type":"symbol","text":"x"}],[{"type":"symbol","text":"0"}],[{"type":"symbol","text":"1"}]]}]],
+      "exact": [{"type":"fraction","numerator":[{"type":"symbol","text":"1"}],"denominator":[{"type":"symbol","text":"3"}]}],
+      "decimal": [{"type":"symbol","text":"0"},{"type":"symbol","text":"."},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"},{"type":"symbol","text":"3"}],
+      "isSaved": true,
+      "kind": "calculus"
+    },
+    {
+      "id": "a49b142a-ab54-472c-a1eb-c34709a7eec4",
+      "timestampMillis": 1790000122123,
+      "lines": [[{"type":"radical","index":[{"type":"symbol","text":"5"}],"radicand":[{"type":"symbol","text":"3"},{"type":"symbol","text":"2"}]},{"type":"symbol","text":"+"},{"type":"radical","index":null,"radicand":[{"type":"symbol","text":"2"}]}]],
+      "exact": [{"type":"symbol","text":"2"},{"type":"symbol","text":"+"},{"type":"radical","index":null,"radicand":[{"type":"symbol","text":"2"}]}],
+      "decimal": [{"type":"symbol","text":"3"},{"type":"symbol","text":"."},{"type":"symbol","text":"4"},{"type":"symbol","text":"1"},{"type":"symbol","text":"4"},{"type":"symbol","text":"2"},{"type":"symbol","text":"1"},{"type":"symbol","text":"3"},{"type":"symbol","text":"5"},{"type":"symbol","text":"6"},{"type":"symbol","text":"2"},{"type":"symbol","text":"3"},{"type":"symbol","text":"7"}],
+      "isSaved": false,
+      "kind": "arithmetic"
+    },
+    {
+      "id": "876853d8-f227-473e-bf92-f5c1963ceafb",
+      "timestampMillis": 1790000061123,
+      "lines": [[{"type":"symbol","text":"x"},{"type":"superscript","content":[{"type":"symbol","text":"2"}]},{"type":"symbol","text":"−"},{"type":"symbol","text":"5"},{"type":"symbol","text":"x"},{"type":"symbol","text":"+"},{"type":"symbol","text":"6"},{"type":"symbol","text":"="},{"type":"symbol","text":"0"}]],
+      "exact": [{"type":"symbol","text":"x"},{"type":"symbol","text":"="},{"type":"symbol","text":"2"},{"type":"symbol","text":","},{"type":"symbol","text":" "},{"type":"symbol","text":"x"},{"type":"symbol","text":"="},{"type":"symbol","text":"3"}],
+      "decimal": null,
+      "isSaved": false,
+      "kind": "algebra"
+    }
+  ],
+  "lists": [
+    {
+      "id": "13571a50-ee31-4082-a3a7-3edf65c99bc7",
+      "name": "Old list"
+    }
+  ]
+}

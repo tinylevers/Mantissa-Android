@@ -7,7 +7,7 @@ A free, fully offline scientific and graphing calculator for Android (Kotlin + J
 
 ## Differences from the iOS app
 
-- A history backup made by one app cannot be imported by the other.
+- A history backup made by either app is imported by the other. The folders of iOS 1.3.0 appear as lists here.
 - The graph shows points when tapped; it has no hold-and-drag trace and no audio graph.
 - The history and settings take part in Android's own backup.
 

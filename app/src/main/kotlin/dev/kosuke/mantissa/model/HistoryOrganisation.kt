@@ -2,7 +2,6 @@ package dev.kosuke.mantissa.model
 
 import dev.kosuke.mantissa.core.ProblemKind
 import java.util.Locale
-import java.util.UUID
 
 /**
  * Category assigned to a calculation in history, combining [ProblemKind] with graph-only entries.
@@ -57,7 +56,7 @@ enum class HistoryGrouping(val storageKey: String) {
  * User-created folder/list for organising saved history entries.
  */
 data class HistoryList(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String = newHistoryId(),
     val name: String,
 )
 

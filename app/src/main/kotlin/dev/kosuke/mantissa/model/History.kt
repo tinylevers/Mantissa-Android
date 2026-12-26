@@ -1,5 +1,6 @@
 package dev.kosuke.mantissa.model
 
+import dev.kosuke.mantissa.core.JsonReader
 import dev.kosuke.mantissa.core.MathEditor
 import dev.kosuke.mantissa.core.MathNode
 import dev.kosuke.mantissa.core.parserText
@@ -15,14 +16,16 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.OffsetDateTime
-import java.time.format.DateTimeParseException
+import java.text.BreakIterator
+import java.time.DateTimeException
+import java.util.Locale
 import java.util.UUID
 
 /**
  * One solved or graphed calculation stored locally on device.
  */
 data class HistoryEntry(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String = newHistoryId(),
     val timestampMillis: Long = System.currentTimeMillis(),
     val lines: List<List<MathNode>>,
     val exact: List<MathNode>,
@@ -52,8 +55,8 @@ data class HistoryEntry(
 }
 
 /**
- * On-device versioned JSON history store using [MathNode.encodeList] and [MathNode.decodeList].
- * Nothing leaves the device.
+ * The history, kept in a small JSON file in the app's own storage, in the form the iOS app keeps and exports it: a backup
+ * made by one is read by the other. Nothing leaves the device, except what the person exports.
  */
 class HistoryStore(
     private val file: File? = null,
@@ -123,14 +126,6 @@ class HistoryStore(
             val index = _entries.indexOfFirst { it.id == id }
             if (index < 0) return
             val current = _entries[index]
-            if (current.listId != null) {
-                if (!current.isSaved) {
-                    _entries[index] = current.copy(isSaved = true)
-                    searchCache.clear()
-                    save()
-                }
-                return
-            }
             _entries[index] = current.copy(isSaved = !current.isSaved)
             searchCache.clear()
             save()
@@ -182,8 +177,9 @@ class HistoryStore(
                 if (current.listId == listId && current.isSaved) return
                 _entries[index] = current.copy(listId = listId, isSaved = true)
             } else {
+                // Taken out of a list, it is saved, so that the move cannot cost it its place in the history.
                 if (current.listId == null) return
-                _entries[index] = current.copy(listId = null)
+                _entries[index] = current.copy(listId = null, isSaved = true)
             }
             searchCache.clear()
             save()
@@ -225,7 +221,7 @@ class HistoryStore(
             var modifiedEntries = false
             for (i in _entries.indices) {
                 if (_entries[i].listId == id) {
-                    _entries[i] = _entries[i].copy(listId = null)
+                    _entries[i] = _entries[i].copy(listId = null, isSaved = true)
                     modifiedEntries = true
                 }
             }
@@ -253,7 +249,7 @@ class HistoryStore(
                 emptyMap()
             }
             _entries.filter { entry ->
-                if (matching.savedOnly && !(entry.isSaved || entry.listId != null)) return@filter false
+                if (matching.savedOnly && !entry.isSaved) return@filter false
                 if (matching.kind != null && resolvedKind(entry) != matching.kind) return@filter false
                 if (matching.listId != null && entry.listId != matching.listId) return@filter false
                 if (terms.isEmpty()) return@filter true
@@ -315,6 +311,7 @@ class HistoryStore(
         }
 
         synchronized(lock) {
+            // A list is matched by its name, and made when there is none.
             val listMap = HashMap<String, String>()
             var listsAdded = 0
             for (incList in parsed.lists) {
@@ -323,68 +320,55 @@ class HistoryStore(
                 if (existing != null) {
                     listMap[incList.id] = existing.id
                 } else {
-                    val resolvedId = if (_lists.any { it.id == incList.id }) {
-                        UUID.randomUUID().toString()
-                    } else {
-                        incList.id
-                    }
-                    val created = HistoryList(id = resolvedId, name = cleanedName)
-                    _lists.add(created)
-                    listMap[incList.id] = created.id
+                    val resolvedId = if (_lists.any { it.id == incList.id }) newHistoryId() else incList.id
+                    _lists.add(HistoryList(id = resolvedId, name = cleanedName))
+                    listMap[incList.id] = resolvedId
                     listsAdded += 1
                 }
             }
 
-            val existingTexts = _entries.mapTo(HashSet()) { it.text }
-            val mergedByText = LinkedHashMap<String, HistoryEntry>(_entries.size + parsed.entries.size)
-            val usedIds = HashSet<String>(_entries.size + parsed.entries.size)
-            for (entry in _entries) {
-                mergedByText[entry.text] = entry
-                usedIds.add(entry.id)
-            }
-
-            var alreadyThere = 0
+            // A problem that is already there, by its text in the same list (or with one of the two in none), stays as it
+            // is, with the later date, a star it has in either, and the note and the list of whichever has one (this
+            // history's first). The same problem in two lists stays two. Nothing is removed.
+            val merged = ArrayList(_entries)
+            val byText = HashMap<String, MutableList<Int>>()
+            merged.forEachIndexed { index, entry -> byText.getOrPut(entry.text) { mutableListOf() }.add(index) }
+            val known = _entries.mapTo(HashSet()) { it.id }
             val addedIds = HashSet<String>()
+            var alreadyThere = 0
             for (inc in parsed.entries) {
-                val incText = inc.text
-                val incNote = cleaned(inc.note, NOTE_LIMIT)
-                val incListId = inc.listId?.let { listMap[it] }
-                val existing = mergedByText[incText]
-                if (existing != null) {
-                    if (incText in existingTexts) {
-                        alreadyThere += 1
-                    }
-                    val mergedListId = existing.listId ?: incListId
-                    val mergedNote = existing.note ?: incNote
-                    val mergedSaved = existing.isSaved || inc.isSaved || (mergedListId != null)
-                    val mergedTime = maxOf(existing.timestampMillis, inc.timestampMillis)
-                    val mergedKind = existing.kind ?: inc.kind ?: HistoryKind.of(incText, existing.isGraphOnly)
-                    mergedByText[incText] = existing.copy(
-                        timestampMillis = mergedTime,
-                        isSaved = mergedSaved,
-                        kind = mergedKind,
-                        note = mergedNote,
-                        listId = mergedListId,
+                val text = inc.text
+                val note = cleaned(inc.note, NOTE_LIMIT)
+                val listId = inc.listId?.let { listMap[it] }
+                val same = byText[text].orEmpty()
+                val index = same.firstOrNull { merged[it].listId == listId }
+                    ?: same.firstOrNull { merged[it].listId == null || listId == null }
+                if (index != null) {
+                    val existing = merged[index]
+                    merged[index] = existing.copy(
+                        timestampMillis = maxOf(existing.timestampMillis, inc.timestampMillis),
+                        isSaved = existing.isSaved || inc.isSaved,
+                        note = existing.note ?: note,
+                        listId = existing.listId ?: listId,
                     )
+                    alreadyThere += 1
                 } else {
-                    val resolvedId = if (inc.id in usedIds) UUID.randomUUID().toString() else inc.id
-                    usedIds.add(resolvedId)
-                    val resolvedSaved = inc.isSaved || (incListId != null)
-                    val resolvedKind = inc.kind ?: HistoryKind.of(incText, inc.isGraphOnly)
-                    val created = inc.copy(
-                        id = resolvedId,
-                        isSaved = resolvedSaved,
-                        kind = resolvedKind,
-                        note = incNote,
-                        listId = incListId,
+                    val id = if (inc.id in known || inc.id in addedIds) newHistoryId() else inc.id
+                    byText.getOrPut(text) { mutableListOf() }.add(merged.size)
+                    merged.add(
+                        inc.copy(
+                            id = id,
+                            kind = inc.kind ?: HistoryKind.of(text, inc.isGraphOnly),
+                            note = note,
+                            listId = listId,
+                        ),
                     )
-                    mergedByText[incText] = created
-                    addedIds.add(resolvedId)
+                    addedIds.add(id)
                 }
             }
 
             _entries.clear()
-            _entries.addAll(mergedByText.values)
+            _entries.addAll(merged)
             _entries.sortByDescending { it.timestampMillis }
             trim()
             val addedCount = _entries.count { it.id in addedIds }
@@ -446,13 +430,8 @@ class HistoryStore(
             val entry = _entries[i]
             val repairedKind = entry.kind ?: HistoryKind.of(entry.text, entry.isGraphOnly)
             val repairedListId = entry.listId?.takeIf { it in validListIds }
-            val repairedSaved = entry.isSaved || (repairedListId != null)
-            if (repairedKind != entry.kind || repairedListId != entry.listId || repairedSaved != entry.isSaved) {
-                _entries[i] = entry.copy(
-                    isSaved = repairedSaved,
-                    kind = repairedKind,
-                    listId = repairedListId,
-                )
+            if (repairedKind != entry.kind || repairedListId != entry.listId) {
+                _entries[i] = entry.copy(kind = repairedKind, listId = repairedListId)
             }
         }
     }
@@ -621,22 +600,30 @@ class HistoryStore(
                 .replace('\n', ' ')
                 .trim { HistorySearch.isSearchSpace(it) }
             if (collapsed.isEmpty()) return null
-            val clamped = clampPreservingSurrogates(collapsed, limit)
-                .trimEnd { HistorySearch.isSearchSpace(it) }
-            return clamped.ifEmpty { null }
+            return clampCharacters(collapsed, limit).ifEmpty { null }
         }
     }
 }
 
-internal fun clampPreservingSurrogates(text: String, limit: Int): String {
-    if (limit <= 0 || text.isEmpty()) return ""
+/** The first [limit] characters as a person counts them (an emoji is one), which is what the iOS app's limits count. */
+internal fun clampCharacters(text: String, limit: Int): String {
+    if (limit <= 0) return ""
     if (text.length <= limit) return text
-    var end = limit
-    if (end > 0 && Character.isHighSurrogate(text[end - 1])) {
-        end -= 1
-    }
-    return text.substring(0, end)
+    val boundaries = BreakIterator.getCharacterInstance()
+    boundaries.setText(text)
+    val end = boundaries.next(limit)
+    return if (end == BreakIterator.DONE) text else text.substring(0, end)
 }
+
+private val UUID_FORM = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+/** Ids are written as the iOS app writes them, which reads a file only if every id in it is a UUID. */
+internal fun newHistoryId(): String = UUID.randomUUID().toString().uppercase(Locale.ROOT)
+
+/** An id read from a file; one that is not a UUID is replaced, the same way every time so that references still meet. */
+private fun historyId(raw: String): String =
+    if (UUID_FORM.matches(raw)) raw
+    else UUID.nameUUIDFromBytes(raw.toByteArray(Charsets.UTF_8)).toString().uppercase(Locale.ROOT)
 
 internal fun encodeNodeLines(lines: List<List<MathNode>>): String = HistoryJson.encodeLines(lines)
 
@@ -652,9 +639,6 @@ internal fun decodeNodeLines(input: String): List<List<MathNode>>? {
 }
 
 private object HistoryJson {
-    private const val HEX_DIGITS = "0123456789abcdef"
-    private const val MAX_JSON_DEPTH = 512
-
     sealed class FileDecodeResult {
         data class Current(val entries: List<HistoryEntry>, val lists: List<HistoryList>) : FileDecodeResult()
         data class Legacy(val entries: List<HistoryEntry>) : FileDecodeResult()
@@ -668,729 +652,207 @@ private object HistoryJson {
         data object Invalid : BackupDecodeResult()
     }
 
-    fun encodeLines(lines: List<List<MathNode>>): String {
-        val sb = StringBuilder()
-        appendLines(sb, lines)
-        return sb.toString()
+    // Writing. The keys are those of the iOS app: `date` in ISO 8601 to the second, `listID`, and `lists` for the folders.
+
+    fun encodeLines(lines: List<List<MathNode>>): String = StringBuilder().also { appendLines(it, lines) }.toString()
+
+    fun encodeContainer(entries: List<HistoryEntry>, lists: List<HistoryList>, pretty: Boolean): String {
+        val out = StringBuilder()
+        val gap = if (pretty) "\n  " else ""
+        out.append('{').append(gap).append("\"version\":").append(HistoryFile.CURRENT_VERSION)
+        out.append(',').append(gap).append("\"entries\":")
+        appendArray(out, entries, pretty) { appendEntry(out, it) }
+        out.append(',').append(gap).append("\"lists\":")
+        appendArray(out, lists, pretty) { list ->
+            out.append("{\"id\":")
+            JsonReader.appendString(out, list.id)
+            out.append(",\"name\":")
+            JsonReader.appendString(out, list.name)
+            out.append('}')
+        }
+        if (pretty) out.append('\n')
+        out.append('}')
+        return out.toString()
     }
 
-    fun encodeEntries(entries: List<HistoryEntry>): String =
-        encodeContainer(entries = entries, lists = emptyList(), pretty = false)
-
-    fun encodeContainer(
-        entries: List<HistoryEntry>,
-        lists: List<HistoryList>,
-        pretty: Boolean,
-    ): String {
-        val sb = StringBuilder()
-        if (!pretty) {
-            sb.append("{\"version\":").append(HistoryFile.CURRENT_VERSION)
-            sb.append(",\"entries\":")
-            appendEntries(sb, entries, pretty = false)
-            sb.append(",\"lists\":")
-            appendLists(sb, lists, pretty = false)
-            sb.append('}')
-        } else {
-            sb.append("{\n")
-            sb.append("  \"version\": ").append(HistoryFile.CURRENT_VERSION).append(",\n")
-            sb.append("  \"entries\": ")
-            appendEntries(sb, entries, pretty = true)
-            sb.append(",\n")
-            sb.append("  \"lists\": ")
-            appendLists(sb, lists, pretty = true)
-            sb.append("\n}")
+    private fun <T> appendArray(out: StringBuilder, items: List<T>, pretty: Boolean, append: (T) -> Unit) {
+        out.append('[')
+        for ((index, item) in items.withIndex()) {
+            if (index > 0) out.append(',')
+            if (pretty) out.append("\n    ")
+            append(item)
         }
-        return sb.toString()
+        if (pretty && items.isNotEmpty()) out.append("\n  ")
+        out.append(']')
     }
 
-    private fun appendEntries(sb: StringBuilder, entries: List<HistoryEntry>, pretty: Boolean) {
-        if (entries.isEmpty()) {
-            sb.append("[]")
-            return
-        }
-        sb.append('[')
-        if (pretty) sb.append('\n')
-        for ((index, entry) in entries.withIndex()) {
-            if (index > 0) {
-                sb.append(',')
-                if (pretty) sb.append('\n')
-            }
-            appendEntry(sb, entry, pretty)
-        }
-        if (pretty) sb.append("\n  ")
-        sb.append(']')
+    private fun appendLines(out: StringBuilder, lines: List<List<MathNode>>) {
+        appendArray(out, lines, pretty = false) { out.append(MathNode.encodeList(it)) }
     }
 
-    private fun appendLists(sb: StringBuilder, lists: List<HistoryList>, pretty: Boolean) {
-        if (lists.isEmpty()) {
-            sb.append("[]")
-            return
+    private fun appendEntry(out: StringBuilder, entry: HistoryEntry) {
+        out.append("{\"id\":")
+        JsonReader.appendString(out, entry.id)
+        out.append(",\"date\":")
+        JsonReader.appendString(out, Instant.ofEpochSecond(Math.floorDiv(entry.timestampMillis, 1000L)).toString())
+        out.append(",\"lines\":")
+        appendLines(out, entry.lines)
+        out.append(",\"exact\":").append(MathNode.encodeList(entry.exact))
+        entry.decimal?.let { out.append(",\"decimal\":").append(MathNode.encodeList(it)) }
+        out.append(",\"isSaved\":").append(entry.isSaved)
+        entry.kind?.let {
+            out.append(",\"kind\":")
+            JsonReader.appendString(out, it.rawValue)
         }
-        sb.append('[')
-        if (pretty) sb.append('\n')
-        for ((index, list) in lists.withIndex()) {
-            if (index > 0) {
-                sb.append(',')
-                if (pretty) sb.append('\n')
-            }
-            if (pretty) {
-                sb.append("    {\n")
-                sb.append("      \"id\": ")
-                appendJsonString(sb, list.id)
-                sb.append(",\n      \"name\": ")
-                appendJsonString(sb, list.name)
-                sb.append("\n    }")
-            } else {
-                sb.append("{\"id\":")
-                appendJsonString(sb, list.id)
-                sb.append(",\"name\":")
-                appendJsonString(sb, list.name)
-                sb.append('}')
-            }
+        entry.note?.let {
+            out.append(",\"note\":")
+            JsonReader.appendString(out, it)
         }
-        if (pretty) sb.append("\n  ")
-        sb.append(']')
+        entry.listId?.let {
+            out.append(",\"listID\":")
+            JsonReader.appendString(out, it)
+        }
+        out.append('}')
     }
 
-    private fun appendLines(sb: StringBuilder, lines: List<List<MathNode>>) {
-        sb.append('[')
-        for ((index, line) in lines.withIndex()) {
-            if (index > 0) sb.append(',')
-            sb.append(MathNode.encodeList(line))
-        }
-        sb.append(']')
+    // Reading. Besides the iOS form, what earlier versions of this app wrote (`timestampMillis`, `listId`) is read.
+
+    fun decodeLines(input: String): List<List<MathNode>> {
+        val reader = JsonReader(input)
+        val lines = reader.readList { MathNode.readList(reader) }
+        reader.expectEnd()
+        return lines
     }
 
-    private fun appendEntry(sb: StringBuilder, entry: HistoryEntry, pretty: Boolean) {
-        if (!pretty) {
-            sb.append('{')
-            sb.append("\"id\":")
-            appendJsonString(sb, entry.id)
-            sb.append(",\"timestampMillis\":").append(entry.timestampMillis)
-            sb.append(",\"lines\":")
-            appendLines(sb, entry.lines)
-            sb.append(",\"exact\":").append(MathNode.encodeList(entry.exact))
-            sb.append(",\"decimal\":")
-            if (entry.decimal == null) {
-                sb.append("null")
-            } else {
-                sb.append(MathNode.encodeList(entry.decimal))
+    fun decodeFile(input: String): FileDecodeResult = try {
+        val reader = JsonReader(input)
+        when (reader.peek()) {
+            '[' -> {
+                val entries = reader.readList { readEntry(reader) }
+                reader.expectEnd()
+                FileDecodeResult.Legacy(entries)
             }
-            sb.append(",\"isSaved\":").append(entry.isSaved)
-            entry.kind?.let { kind ->
-                sb.append(",\"kind\":")
-                appendJsonString(sb, kind.rawValue)
+            '{' -> when (val container = decodeContainer(input)) {
+                is BackupDecodeResult.Valid -> FileDecodeResult.Current(container.entries, container.lists)
+                BackupDecodeResult.NewerVersion -> FileDecodeResult.Newer
+                BackupDecodeResult.Invalid -> FileDecodeResult.Unreadable
             }
-            entry.note?.let { note ->
-                sb.append(",\"note\":")
-                appendJsonString(sb, note)
-            }
-            entry.listId?.let { listId ->
-                sb.append(",\"listId\":")
-                appendJsonString(sb, listId)
-            }
-            sb.append('}')
-            return
+            else -> FileDecodeResult.Unreadable
         }
-
-        sb.append("    {\n")
-        sb.append("      \"id\": ")
-        appendJsonString(sb, entry.id)
-        sb.append(",\n      \"timestampMillis\": ").append(entry.timestampMillis)
-        sb.append(",\n      \"lines\": ")
-        appendLines(sb, entry.lines)
-        sb.append(",\n      \"exact\": ").append(MathNode.encodeList(entry.exact))
-        sb.append(",\n      \"decimal\": ")
-        if (entry.decimal == null) {
-            sb.append("null")
-        } else {
-            sb.append(MathNode.encodeList(entry.decimal))
-        }
-        sb.append(",\n      \"isSaved\": ").append(entry.isSaved)
-        entry.kind?.let { kind ->
-            sb.append(",\n      \"kind\": ")
-            appendJsonString(sb, kind.rawValue)
-        }
-        entry.note?.let { note ->
-            sb.append(",\n      \"note\": ")
-            appendJsonString(sb, note)
-        }
-        entry.listId?.let { listId ->
-            sb.append(",\n      \"listId\": ")
-            appendJsonString(sb, listId)
-        }
-        sb.append("\n    }")
+    } catch (_: IllegalArgumentException) {
+        FileDecodeResult.Unreadable
     }
 
-    private fun appendJsonString(sb: StringBuilder, text: String) {
-        sb.append('"')
-        for (ch in text) {
-            when (ch) {
-                '"' -> sb.append("\\\"")
-                '\\' -> sb.append("\\\\")
-                '\b' -> sb.append("\\b")
-                '\u000C' -> sb.append("\\f")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> {
-                    val code = ch.code
-                    if (code < 0x20) {
-                        sb.append("\\u00")
-                        sb.append(HEX_DIGITS[(code ushr 4) and 0xF])
-                        sb.append(HEX_DIGITS[code and 0xF])
-                    } else {
-                        sb.append(ch)
-                    }
-                }
-            }
-        }
-        sb.append('"')
-    }
-
-    fun decodeEntries(input: String): List<HistoryEntry> = Decoder(input).parseRoot()
-
-    fun decodeFile(input: String): FileDecodeResult {
-        val decoder = Decoder(input)
-        return try {
-            val firstChar = decoder.peekStartChar()
-            when (firstChar) {
-                '[' -> FileDecodeResult.Legacy(decoder.parseRoot())
-                '{' -> when (val container = decodeContainer(input)) {
-                    is BackupDecodeResult.Valid ->
-                        FileDecodeResult.Current(container.entries, container.lists)
-                    BackupDecodeResult.NewerVersion -> FileDecodeResult.Newer
-                    BackupDecodeResult.Invalid -> FileDecodeResult.Unreadable
-                }
-                else -> FileDecodeResult.Unreadable
-            }
-        } catch (_: Exception) {
-            FileDecodeResult.Unreadable
-        }
-    }
-
-    fun decodeBackup(input: String): BackupDecodeResult {
-        if (input.isBlank()) return BackupDecodeResult.Invalid
-        return decodeContainer(input)
+    /** A backup: the history file of the current form, or the bare array of problems of version 1. */
+    fun decodeBackup(input: String): BackupDecodeResult = when (val decoded = decodeFile(input)) {
+        is FileDecodeResult.Current -> BackupDecodeResult.Valid(decoded.entries, decoded.lists)
+        is FileDecodeResult.Legacy -> BackupDecodeResult.Valid(decoded.entries, emptyList())
+        FileDecodeResult.Newer -> BackupDecodeResult.NewerVersion
+        FileDecodeResult.Unreadable -> BackupDecodeResult.Invalid
     }
 
     private fun decodeContainer(input: String): BackupDecodeResult {
         return try {
-            val raw = Decoder(input).parseContainerObject()
-            val versionStr = raw.versionRaw ?: return BackupDecodeResult.Invalid
-            val version = parseStrictInt(versionStr) ?: return BackupDecodeResult.Invalid
-            if (version > HistoryFile.CURRENT_VERSION) {
-                return BackupDecodeResult.NewerVersion
+            val reader = JsonReader(input)
+            var version: String? = null
+            var entriesAt: Int? = null
+            var listsAt: Int? = null
+            // The version is looked at first: a file of a newer one need not read as this one's.
+            reader.readObject { key ->
+                when (key) {
+                    "version" -> version = reader.readNumber()
+                    "entries" -> {
+                        entriesAt = reader.position
+                        reader.skipValue()
+                    }
+                    "lists" -> {
+                        listsAt = reader.position
+                        reader.skipValue()
+                    }
+                    else -> reader.skipValue()
+                }
             }
-            if (version != HistoryFile.CURRENT_VERSION) {
-                return BackupDecodeResult.Invalid
-            }
-            val entriesRaw = raw.entriesRaw ?: return BackupDecodeResult.Invalid
-            val entries = Decoder(entriesRaw).parseRoot()
-            val lists = raw.listsRaw?.let { listsSlice ->
-                if (listsSlice == "null") emptyList() else Decoder(listsSlice).parseListArrayRoot()
+            reader.expectEnd()
+            val number = version?.toIntOrNull() ?: return BackupDecodeResult.Invalid
+            if (number > HistoryFile.CURRENT_VERSION) return BackupDecodeResult.NewerVersion
+            if (number != HistoryFile.CURRENT_VERSION) return BackupDecodeResult.Invalid
+            reader.position = entriesAt ?: return BackupDecodeResult.Invalid
+            val entries = reader.readList { readEntry(reader) }
+            val lists = listsAt?.let {
+                reader.position = it
+                if (reader.consumeNull()) emptyList() else reader.readList { readHistoryList(reader) }
             } ?: emptyList()
-            BackupDecodeResult.Valid(entries = entries, lists = lists)
-        } catch (_: Exception) {
+            BackupDecodeResult.Valid(entries, lists)
+        } catch (_: IllegalArgumentException) {
             BackupDecodeResult.Invalid
         }
     }
 
-    private fun parseStrictInt(raw: String): Int? {
-        if (raw.isEmpty()) return null
-        if (raw[0] == '0' && raw.length > 1) return null
-        if (raw[0] == '-' && (raw.length == 1 || (raw[1] == '0' && raw.length > 2))) return null
-        return raw.toIntOrNull()
+    private fun readHistoryList(reader: JsonReader): HistoryList {
+        var id: String? = null
+        var name: String? = null
+        reader.readObject { key ->
+            when (key) {
+                "id" -> id = reader.readString()
+                "name" -> name = reader.readString()
+                else -> reader.skipValue()
+            }
+        }
+        return HistoryList(
+            id = historyId(requireNotNull(id?.takeIf { it.isNotBlank() }) { "A list has no id" }),
+            name = requireNotNull(name) { "A list has no name" },
+        )
     }
 
-    fun decodeLines(input: String): List<List<MathNode>> = Decoder(input).parseStandaloneLines()
+    private fun readEntry(reader: JsonReader): HistoryEntry {
+        var id: String? = null
+        var millis: Long? = null
+        var lines: List<List<MathNode>>? = null
+        var exact: List<MathNode>? = null
+        var decimal: List<MathNode>? = null
+        var isSaved = false
+        var kind: HistoryKind? = null
+        var note: String? = null
+        var listId: String? = null
 
-    private data class RawContainer(
-        val versionRaw: String?,
-        val entriesRaw: String?,
-        val listsRaw: String?,
-    )
+        fun optionalString(): String? = if (reader.consumeNull()) null else reader.readString()
 
-    private class Decoder(private val input: String) {
-        private var pos = 0
-
-        fun peekStartChar(): Char = peekChar()
-
-        fun parseStandaloneLines(): List<List<MathNode>> {
-            val lines = parseLines()
-            skipWhitespace()
-            if (pos != input.length) {
-                throw IllegalArgumentException("Unexpected trailing content at index $pos")
-            }
-            return lines
-        }
-
-        fun parseContainerObject(): RawContainer {
-            skipWhitespace()
-            expectChar('{')
-            skipWhitespace()
-            if (pos < input.length && input[pos] == '}') {
-                pos++
-                skipWhitespace()
-                if (pos != input.length) {
-                    throw IllegalArgumentException("Unexpected trailing content at index $pos")
-                }
-                return RawContainer(null, null, null)
-            }
-
-            var versionRaw: String? = null
-            var entriesRaw: String? = null
-            var listsRaw: String? = null
-            val seenKeys = HashSet<String>()
-
-            while (true) {
-                val key = parseString()
-                if (!seenKeys.add(key)) {
-                    throw IllegalArgumentException("Duplicate container key '$key'")
-                }
-                expectChar(':')
-                when (key) {
-                    "version" -> versionRaw = captureAnyValue()
-                    "entries" -> entriesRaw = captureAnyValue()
-                    "lists" -> listsRaw = captureAnyValue()
-                    else -> skipAnyValue(0)
-                }
-                when (peekChar()) {
-                    ',' -> pos++
-                    '}' -> {
-                        pos++
-                        break
-                    }
-                    else -> throw IllegalArgumentException("Expected ',' or '}' at index $pos")
-                }
-            }
-            skipWhitespace()
-            if (pos != input.length) {
-                throw IllegalArgumentException("Unexpected trailing content at index $pos")
-            }
-            return RawContainer(versionRaw = versionRaw, entriesRaw = entriesRaw, listsRaw = listsRaw)
-        }
-
-        fun parseRoot(): List<HistoryEntry> = parseArrayRoot(::parseEntry)
-
-        fun parseListArrayRoot(): List<HistoryList> = parseArrayRoot(::parseHistoryList)
-
-        private fun <T> parseArrayRoot(parseElement: () -> T): List<T> {
-            skipWhitespace()
-            expectChar('[')
-            skipWhitespace()
-            if (pos < input.length && input[pos] == ']') {
-                pos++
-                skipWhitespace()
-                if (pos != input.length) {
-                    throw IllegalArgumentException("Unexpected trailing content at index $pos")
-                }
-                return emptyList()
-            }
-            val result = ArrayList<T>()
-            while (true) {
-                result.add(parseElement())
-                val next = peekChar()
-                when (next) {
-                    ',' -> pos++
-                    ']' -> {
-                        pos++
-                        break
-                    }
-                    else -> throw IllegalArgumentException("Expected ',' or ']' at index $pos")
-                }
-            }
-            skipWhitespace()
-            if (pos != input.length) {
-                throw IllegalArgumentException("Unexpected trailing content at index $pos")
-            }
-            return result
-        }
-
-        private fun parseHistoryList(): HistoryList {
-            expectChar('{')
-            skipWhitespace()
-            if (pos < input.length && input[pos] == '}') {
-                throw IllegalArgumentException("Empty HistoryList object at index $pos")
-            }
-            var id: String? = null
-            var name: String? = null
-            while (true) {
-                val key = parseString()
-                expectChar(':')
-                skipWhitespace()
-                when (key) {
-                    "id" -> id = parseString()
-                    "name" -> name = parseString()
-                    else -> skipAnyValue(0)
-                }
-                when (peekChar()) {
-                    ',' -> pos++
-                    '}' -> {
-                        pos++
-                        break
-                    }
-                    else -> throw IllegalArgumentException("Expected ',' or '}' at index $pos")
-                }
-            }
-            val resolvedId = id?.takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("Missing 'id' in HistoryList")
-            val resolvedName = name ?: throw IllegalArgumentException("Missing 'name' in HistoryList")
-            return HistoryList(id = resolvedId, name = resolvedName)
-        }
-
-        private fun parseEntry(): HistoryEntry {
-            expectChar('{')
-            skipWhitespace()
-            if (pos < input.length && input[pos] == '}') {
-                throw IllegalArgumentException("Empty HistoryEntry object at index $pos")
-            }
-
-            var id: String? = null
-            var timestampMillis: Long? = null
-            var dateMillis: Long? = null
-            var lines: List<List<MathNode>>? = null
-            var exact: List<MathNode>? = null
-            var decimal: List<MathNode>? = null
-            var isSaved = false
-            var kind: HistoryKind? = null
-            var note: String? = null
-            var listId: String? = null
-
-            while (true) {
-                val key = parseString()
-                expectChar(':')
-                skipWhitespace()
-                when (key) {
-                    "id" -> id = parseString()
-                    "timestampMillis" -> timestampMillis = parseLong()
-                    "date" -> dateMillis = parseIsoDateMillis()
-                    "lines" -> lines = parseLines()
-                    "exact" -> exact = MathNode.decodeList(captureBalanced('[', ']'))
-                    "decimal" -> decimal = if (consumeNull()) {
-                        null
-                    } else {
-                        MathNode.decodeList(captureBalanced('[', ']'))
-                    }
-                    "isSaved" -> isSaved = parseBoolean()
-                    "kind" -> kind = if (consumeNull()) null else HistoryKind.fromRawValue(parseString())
-                    "note" -> note = if (consumeNull()) null else HistoryStore.cleaned(parseString(), HistoryStore.NOTE_LIMIT)
-                    "listId", "listID" -> listId = if (consumeNull()) null else parseString()
-                    else -> skipAnyValue(0)
-                }
-                val next = peekChar()
-                when (next) {
-                    ',' -> pos++
-                    '}' -> {
-                        pos++
-                        break
-                    }
-                    else -> throw IllegalArgumentException("Expected ',' or '}' at index $pos")
-                }
-            }
-
-            val resolvedId = id?.takeIf { it.isNotBlank() }
-                ?: throw IllegalArgumentException("Missing 'id' in HistoryEntry")
-            val resolvedTime = timestampMillis ?: dateMillis
-                ?: throw IllegalArgumentException("Missing 'timestampMillis' or 'date' in HistoryEntry")
-            val resolvedLines = lines ?: throw IllegalArgumentException("Missing 'lines' in HistoryEntry")
-            val resolvedExact = exact ?: throw IllegalArgumentException("Missing 'exact' in HistoryEntry")
-            return HistoryEntry(
-                id = resolvedId,
-                timestampMillis = resolvedTime,
-                lines = resolvedLines,
-                exact = resolvedExact,
-                decimal = decimal,
-                isSaved = isSaved,
-                kind = kind,
-                note = note,
-                listId = listId,
-            )
-        }
-
-        private fun parseIsoDateMillis(): Long {
-            val raw = parseString()
-            return try {
-                Instant.parse(raw).toEpochMilli()
-            } catch (_: DateTimeParseException) {
-                OffsetDateTime.parse(raw).toInstant().toEpochMilli()
+        reader.readObject { key ->
+            when (key) {
+                "id" -> id = reader.readString()
+                "timestampMillis" -> millis = requireNotNull(reader.readNumber().toLongOrNull()) { "Bad time" }
+                "date" -> millis = dateMillis(reader.readString())
+                "lines" -> lines = reader.readList { MathNode.readList(reader) }
+                "exact" -> exact = MathNode.readList(reader)
+                "decimal" -> decimal = if (reader.consumeNull()) null else MathNode.readList(reader)
+                "isSaved" -> isSaved = reader.readBoolean()
+                "kind" -> kind = HistoryKind.fromRawValue(optionalString())
+                "note" -> note = HistoryStore.cleaned(optionalString(), HistoryStore.NOTE_LIMIT)
+                "listID", "listId" -> listId = optionalString()
+                else -> reader.skipValue()
             }
         }
 
-        private fun parseLines(): List<List<MathNode>> {
-            expectChar('[')
-            skipWhitespace()
-            if (pos < input.length && input[pos] == ']') {
-                pos++
-                return emptyList()
-            }
-            val lines = ArrayList<List<MathNode>>()
-            while (true) {
-                val rawSlice = captureBalanced('[', ']')
-                lines.add(MathNode.decodeList(rawSlice))
-                val next = peekChar()
-                when (next) {
-                    ',' -> pos++
-                    ']' -> {
-                        pos++
-                        return lines
-                    }
-                    else -> throw IllegalArgumentException("Expected ',' or ']' at index $pos")
-                }
-            }
-        }
+        return HistoryEntry(
+            id = historyId(requireNotNull(id?.takeIf { it.isNotBlank() }) { "A problem has no id" }),
+            timestampMillis = requireNotNull(millis) { "A problem has no date" },
+            lines = requireNotNull(lines) { "A problem has no lines" },
+            exact = requireNotNull(exact) { "A problem has no answer" },
+            decimal = decimal,
+            isSaved = isSaved,
+            kind = kind,
+            note = note,
+            listId = listId?.let(::historyId),
+        )
+    }
 
-        private fun captureBalanced(open: Char, close: Char): String {
-            skipWhitespace()
-            if (pos >= input.length || input[pos] != open) {
-                throw IllegalArgumentException("Expected '$open' at index $pos")
-            }
-            val start = pos
-            var depth = 0
-            while (pos < input.length) {
-                val ch = input[pos++]
-                when (ch) {
-                    '"' -> skipStringBody()
-                    open -> {
-                        depth++
-                        if (depth > MAX_JSON_DEPTH) {
-                            throw IllegalArgumentException("JSON nesting exceeds $MAX_JSON_DEPTH")
-                        }
-                    }
-                    close -> {
-                        depth--
-                        if (depth == 0) {
-                            return input.substring(start, pos)
-                        }
-                    }
-                }
-            }
-            throw IllegalArgumentException("Unterminated JSON block starting at index $start")
-        }
-
-        private fun captureAnyValue(): String {
-            skipWhitespace()
-            val start = pos
-            skipAnyValue(0)
-            return input.substring(start, pos)
-        }
-
-        private fun skipStringBody() {
-            while (pos < input.length) {
-                val ch = input[pos++]
-                if (ch == '"') return
-                if (ch == '\\') {
-                    if (pos >= input.length) {
-                        throw IllegalArgumentException("Unterminated escape at index $pos")
-                    }
-                    pos++
-                }
-            }
-            throw IllegalArgumentException("Unterminated JSON string")
-        }
-
-        private fun skipAnyValue(depth: Int) {
-            if (depth > MAX_JSON_DEPTH) {
-                throw IllegalArgumentException("JSON nesting exceeds $MAX_JSON_DEPTH")
-            }
-            skipWhitespace()
-            if (pos >= input.length) {
-                throw IllegalArgumentException("Unexpected end of JSON input")
-            }
-            when (input[pos]) {
-                '"' -> parseString()
-                '{' -> {
-                    pos++
-                    skipWhitespace()
-                    if (pos < input.length && input[pos] == '}') {
-                        pos++
-                        return
-                    }
-                    while (true) {
-                        parseString()
-                        expectChar(':')
-                        skipAnyValue(depth + 1)
-                        when (peekChar()) {
-                            ',' -> pos++
-                            '}' -> {
-                                pos++
-                                return
-                            }
-                            else -> throw IllegalArgumentException("Expected ',' or '}' at index $pos")
-                        }
-                    }
-                }
-                '[' -> {
-                    pos++
-                    skipWhitespace()
-                    if (pos < input.length && input[pos] == ']') {
-                        pos++
-                        return
-                    }
-                    while (true) {
-                        skipAnyValue(depth + 1)
-                        when (peekChar()) {
-                            ',' -> pos++
-                            ']' -> {
-                                pos++
-                                return
-                            }
-                            else -> throw IllegalArgumentException("Expected ',' or ']' at index $pos")
-                        }
-                    }
-                }
-                't' -> if (!consumeLiteral("true")) throw IllegalArgumentException("Invalid token at $pos")
-                'f' -> if (!consumeLiteral("false")) throw IllegalArgumentException("Invalid token at $pos")
-                'n' -> if (!consumeLiteral("null")) throw IllegalArgumentException("Invalid token at $pos")
-                '-', in '0'..'9' -> skipNumber()
-                else -> throw IllegalArgumentException("Unexpected JSON character '${input[pos]}' at index $pos")
-            }
-        }
-
-        private fun skipNumber() {
-            if (input[pos] == '-') pos++
-            if (pos >= input.length || input[pos] !in '0'..'9') {
-                throw IllegalArgumentException("Invalid number at index $pos")
-            }
-            if (input[pos] == '0') {
-                pos++
-                if (pos < input.length && input[pos] in '0'..'9') {
-                    throw IllegalArgumentException("Leading zero in number at index $pos")
-                }
-            } else {
-                while (pos < input.length && input[pos] in '0'..'9') pos++
-            }
-            if (pos < input.length && input[pos] == '.') {
-                pos++
-                if (pos >= input.length || input[pos] !in '0'..'9') {
-                    throw IllegalArgumentException("Invalid fractional number at index $pos")
-                }
-                while (pos < input.length && input[pos] in '0'..'9') pos++
-            }
-            if (pos < input.length && (input[pos] == 'e' || input[pos] == 'E')) {
-                pos++
-                if (pos < input.length && (input[pos] == '+' || input[pos] == '-')) pos++
-                if (pos >= input.length || input[pos] !in '0'..'9') {
-                    throw IllegalArgumentException("Invalid exponent at index $pos")
-                }
-                while (pos < input.length && input[pos] in '0'..'9') pos++
-            }
-        }
-
-        private fun skipWhitespace() {
-            while (pos < input.length) {
-                val ch = input[pos]
-                if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
-                    pos++
-                } else {
-                    break
-                }
-            }
-        }
-
-        private fun expectChar(expected: Char) {
-            skipWhitespace()
-            if (pos >= input.length || input[pos] != expected) {
-                throw IllegalArgumentException("Expected '$expected' at index $pos")
-            }
-            pos++
-        }
-
-        private fun peekChar(): Char {
-            skipWhitespace()
-            if (pos >= input.length) {
-                throw IllegalArgumentException("Unexpected end of JSON input")
-            }
-            return input[pos]
-        }
-
-        private fun consumeNull(): Boolean = consumeLiteral("null")
-
-        private fun consumeLiteral(literal: String): Boolean {
-            skipWhitespace()
-            if (!input.startsWith(literal, pos)) return false
-            val end = pos + literal.length
-            if (end < input.length && input[end].isLetterOrDigit()) return false
-            pos = end
-            return true
-        }
-
-        private fun parseBoolean(): Boolean {
-            if (consumeLiteral("true")) return true
-            if (consumeLiteral("false")) return false
-            throw IllegalArgumentException("Expected boolean at index $pos")
-        }
-
-        private fun parseLong(): Long {
-            skipWhitespace()
-            val start = pos
-            if (pos < input.length && input[pos] == '-') pos++
-            if (pos >= input.length || input[pos] !in '0'..'9') {
-                throw IllegalArgumentException("Expected integer at index $start")
-            }
-            if (input[pos] == '0') {
-                pos++
-                if (pos < input.length && input[pos] in '0'..'9') {
-                    throw IllegalArgumentException("Leading zero in integer at index $start")
-                }
-            } else {
-                while (pos < input.length && input[pos] in '0'..'9') pos++
-            }
-            return input.substring(start, pos).toLongOrNull()
-                ?: throw IllegalArgumentException("Integer out of Long range at index $start")
-        }
-
-        private fun parseString(): String {
-            expectChar('"')
-            val sb = StringBuilder()
-            while (pos < input.length) {
-                val ch = input[pos++]
-                when (ch) {
-                    '"' -> return sb.toString()
-                    '\\' -> {
-                        if (pos >= input.length) {
-                            throw IllegalArgumentException("Unterminated escape sequence at index $pos")
-                        }
-                        when (val esc = input[pos++]) {
-                            '"' -> sb.append('"')
-                            '\\' -> sb.append('\\')
-                            '/' -> sb.append('/')
-                            'b' -> sb.append('\b')
-                            'f' -> sb.append('\u000C')
-                            'n' -> sb.append('\n')
-                            'r' -> sb.append('\r')
-                            't' -> sb.append('\t')
-                            'u' -> sb.append(parseHex4())
-                            else -> throw IllegalArgumentException("Invalid JSON escape '\\$esc'")
-                        }
-                    }
-                    else -> {
-                        if (ch.code < 0x20) {
-                            throw IllegalArgumentException("Unescaped control character in JSON string")
-                        }
-                        sb.append(ch)
-                    }
-                }
-            }
-            throw IllegalArgumentException("Unterminated JSON string")
-        }
-
-        private fun parseHex4(): Char {
-            if (pos + 4 > input.length) {
-                throw IllegalArgumentException("Truncated \\u escape at index $pos")
-            }
-            var value = 0
-            repeat(4) {
-                val ch = input[pos++]
-                val digit = when (ch) {
-                    in '0'..'9' -> ch - '0'
-                    in 'a'..'f' -> ch - 'a' + 10
-                    in 'A'..'F' -> ch - 'A' + 10
-                    else -> throw IllegalArgumentException("Invalid hex digit '$ch'")
-                }
-                value = (value shl 4) or digit
-            }
-            return value.toChar()
+    private fun dateMillis(raw: String): Long = try {
+        Instant.parse(raw).toEpochMilli()
+    } catch (_: DateTimeException) {
+        try {
+            OffsetDateTime.parse(raw).toInstant().toEpochMilli()
+        } catch (_: DateTimeException) {
+            throw IllegalArgumentException("Not a date: $raw")
         }
     }
 }

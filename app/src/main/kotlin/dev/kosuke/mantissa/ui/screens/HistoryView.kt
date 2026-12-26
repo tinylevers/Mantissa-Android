@@ -99,7 +99,7 @@ import dev.kosuke.mantissa.model.HistoryKind
 import dev.kosuke.mantissa.model.HistoryList
 import dev.kosuke.mantissa.model.HistorySearch
 import dev.kosuke.mantissa.model.HistoryStore
-import dev.kosuke.mantissa.model.clampPreservingSurrogates
+import dev.kosuke.mantissa.model.clampCharacters
 import dev.kosuke.mantissa.ui.math.MathView
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
 import java.io.ByteArrayOutputStream
@@ -1456,7 +1456,7 @@ private fun HistoryEntryEditorDialog(
                                         .replace("\r\n", " ")
                                         .replace('\r', ' ')
                                         .replace('\n', ' ')
-                                    noteDraft = clampPreservingSurrogates(sanitized, HistoryStore.NOTE_LIMIT)
+                                    noteDraft = clampCharacters(sanitized, HistoryStore.NOTE_LIMIT)
                                 },
                                 textStyle = TextStyle(
                                     color = palette.primaryText,
@@ -2012,7 +2012,7 @@ private fun ListNameDialog(
                             .replace("\r\n", " ")
                             .replace('\r', ' ')
                             .replace('\n', ' ')
-                        name = clampPreservingSurrogates(sanitized, HistoryStore.LIST_NAME_LIMIT)
+                        name = clampCharacters(sanitized, HistoryStore.LIST_NAME_LIMIT)
                     },
                     singleLine = true,
                     textStyle = TextStyle(

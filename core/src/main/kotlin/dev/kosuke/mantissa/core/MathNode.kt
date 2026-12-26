@@ -157,448 +157,221 @@ sealed class MathNode {
     val symbolCharacter: Char?
         get() = if (this is Symbol) text.firstOrNull() else null
 
+    /**
+     * The nodes are written as the iOS app writes them (the form Swift gives an enum with associated values:
+     * `{"symbol":{"_0":"1"}}`, `{"fraction":{"numerator":[…],"denominator":[…]}}`), so that a history moves between the two.
+     * The form that earlier versions of this app wrote (`{"type":"symbol","text":"1"}`) is still read.
+     */
     companion object {
-        private const val MAX_JSON_DEPTH = 512
+        /** Serializes a node list to a deterministic JSON string. */
+        fun encodeList(nodes: List<MathNode>): String = StringBuilder().also { appendNodes(it, nodes) }.toString()
 
-        /** Serializes a node list to a deterministic JSON string for persistence. */
-        fun encodeList(nodes: List<MathNode>): String {
-            val sb = StringBuilder()
-            appendNodeList(sb, nodes)
-            return sb.toString()
+        /** Deserializes a node list, in either form. */
+        fun decodeList(json: String): List<MathNode> {
+            val reader = JsonReader(json)
+            val nodes = readList(reader)
+            reader.expectEnd()
+            return nodes
         }
 
-        /** Deserializes a node list previously produced by [encodeList]. */
-        fun decodeList(json: String): List<MathNode> = JsonNodeDecoder(json).parseRootList()
+        /** Reads a node list that is the next value of [reader]. */
+        fun readList(reader: JsonReader): List<MathNode> = reader.readList { readNode(reader) }
 
-        private fun appendNodeList(sb: StringBuilder, nodes: List<MathNode>) {
-            sb.append('[')
-            for ((i, node) in nodes.withIndex()) {
-                if (i > 0) sb.append(',')
-                appendNode(sb, node)
+        private fun appendNodes(out: StringBuilder, nodes: List<MathNode>) {
+            out.append('[')
+            for ((index, node) in nodes.withIndex()) {
+                if (index > 0) out.append(',')
+                appendNode(out, node)
             }
-            sb.append(']')
+            out.append(']')
         }
 
-        private fun appendNode(sb: StringBuilder, node: MathNode) {
-            sb.append('{')
+        private fun appendNodeLists(out: StringBuilder, lists: List<List<MathNode>>) {
+            out.append('[')
+            for ((index, list) in lists.withIndex()) {
+                if (index > 0) out.append(',')
+                appendNodes(out, list)
+            }
+            out.append(']')
+        }
+
+        private fun appendNode(out: StringBuilder, node: MathNode) {
+            fun open(name: String, key: String) {
+                out.append("{\"").append(name).append("\":{\"").append(key).append("\":")
+            }
+            fun next(key: String) {
+                out.append(",\"").append(key).append("\":")
+            }
             when (node) {
                 is Symbol -> {
-                    appendKeyValueString(sb, "type", "symbol", first = true)
-                    appendKeyValueString(sb, "text", node.text, first = false)
+                    open("symbol", "_0")
+                    JsonReader.appendString(out, node.text)
                 }
                 is Fraction -> {
-                    appendKeyValueString(sb, "type", "fraction", first = true)
-                    sb.append(",\"numerator\":")
-                    appendNodeList(sb, node.numerator)
-                    sb.append(",\"denominator\":")
-                    appendNodeList(sb, node.denominator)
+                    open("fraction", "numerator")
+                    appendNodes(out, node.numerator)
+                    next("denominator")
+                    appendNodes(out, node.denominator)
                 }
                 is Radical -> {
-                    appendKeyValueString(sb, "type", "radical", first = true)
-                    sb.append(",\"index\":")
+                    // A square root has no index at all, as Swift leaves out an empty optional.
                     if (node.index == null) {
-                        sb.append("null")
+                        open("radical", "radicand")
                     } else {
-                        appendNodeList(sb, node.index)
+                        open("radical", "index")
+                        appendNodes(out, node.index)
+                        next("radicand")
                     }
-                    sb.append(",\"radicand\":")
-                    appendNodeList(sb, node.radicand)
+                    appendNodes(out, node.radicand)
                 }
                 is Superscript -> {
-                    appendKeyValueString(sb, "type", "superscript", first = true)
-                    sb.append(",\"content\":")
-                    appendNodeList(sb, node.content)
+                    open("superscript", "_0")
+                    appendNodes(out, node.content)
                 }
                 is Group -> {
-                    appendKeyValueString(sb, "type", "group", first = true)
-                    sb.append(",\"content\":")
-                    appendNodeList(sb, node.content)
+                    open("group", "_0")
+                    appendNodes(out, node.content)
                 }
                 is Function -> {
-                    appendKeyValueString(sb, "type", "function", first = true)
-                    appendKeyValueString(sb, "name", node.name, first = false)
-                    sb.append(",\"argument\":")
-                    appendNodeList(sb, node.argument)
+                    open("function", "name")
+                    JsonReader.appendString(out, node.name)
+                    next("argument")
+                    appendNodes(out, node.argument)
                 }
                 is Absolute -> {
-                    appendKeyValueString(sb, "type", "absolute", first = true)
-                    sb.append(",\"content\":")
-                    appendNodeList(sb, node.content)
+                    open("absolute", "_0")
+                    appendNodes(out, node.content)
                 }
                 is Logarithm -> {
-                    appendKeyValueString(sb, "type", "logarithm", first = true)
-                    sb.append(",\"base\":")
-                    appendNodeList(sb, node.base)
-                    sb.append(",\"argument\":")
-                    appendNodeList(sb, node.argument)
+                    open("logarithm", "base")
+                    appendNodes(out, node.base)
+                    next("argument")
+                    appendNodes(out, node.argument)
                 }
                 is Calculus -> {
-                    appendKeyValueString(sb, "type", "calculus", first = true)
-                    appendKeyValueString(sb, "kind", node.kind.rawName, first = false)
-                    sb.append(",\"slots\":[")
-                    for ((i, slot) in node.slots.withIndex()) {
-                        if (i > 0) sb.append(',')
-                        appendNodeList(sb, slot)
-                    }
-                    sb.append(']')
+                    open("calculus", "_0")
+                    JsonReader.appendString(out, node.kind.rawName)
+                    next("_1")
+                    appendNodeLists(out, node.slots)
                 }
                 is Matrix -> {
-                    appendKeyValueString(sb, "type", "matrix", first = true)
-                    sb.append(",\"rows\":").append(node.rows)
-                    sb.append(",\"columns\":").append(node.columns)
-                    sb.append(",\"cells\":[")
-                    for ((i, cell) in node.cells.withIndex()) {
-                        if (i > 0) sb.append(',')
-                        appendNodeList(sb, cell)
-                    }
-                    sb.append(']')
+                    open("matrix", "rows")
+                    out.append(node.rows)
+                    next("columns")
+                    out.append(node.columns)
+                    next("cells")
+                    appendNodeLists(out, node.cells)
                 }
             }
-            sb.append('}')
+            out.append("}}")
         }
 
-        private fun appendKeyValueString(sb: StringBuilder, key: String, value: String, first: Boolean) {
-            if (!first) sb.append(',')
-            appendJsonString(sb, key)
-            sb.append(':')
-            appendJsonString(sb, value)
-        }
+        private val CASES = setOf(
+            "symbol", "fraction", "radical", "superscript", "group", "function", "absolute", "logarithm", "calculus", "matrix",
+        )
 
-        private fun appendJsonString(sb: StringBuilder, text: String) {
-            sb.append('"')
-            for (ch in text) {
-                when (ch) {
-                    '"' -> sb.append("\\\"")
-                    '\\' -> sb.append("\\\\")
-                    '\b' -> sb.append("\\b")
-                    '\u000C' -> sb.append("\\f")
-                    '\n' -> sb.append("\\n")
-                    '\r' -> sb.append("\\r")
-                    '\t' -> sb.append("\\t")
-                    else -> {
-                        val code = ch.code
-                        if (code < 0x20) {
-                            sb.append("\\u00")
-                            sb.append(HEX_DIGITS[(code ushr 4) and 0xF])
-                            sb.append(HEX_DIGITS[code and 0xF])
-                        } else {
-                            sb.append(ch)
-                        }
-                    }
-                }
-            }
-            sb.append('"')
-        }
-
-        private const val HEX_DIGITS = "0123456789abcdef"
-
-        private class JsonNodeDecoder(private val input: String) {
-            private var pos = 0
-
-            fun parseRootList(): List<MathNode> {
-                skipWhitespace()
-                val nodes = parseNodeList(0)
-                skipWhitespace()
-                if (pos != input.length) {
-                    throw IllegalArgumentException("Unexpected trailing JSON content at index $pos")
-                }
-                return nodes
-            }
-
-            private fun skipWhitespace() {
-                while (pos < input.length) {
-                    val ch = input[pos]
-                    if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
-                        pos++
-                    } else {
-                        break
-                    }
-                }
-            }
-
-            private fun expectChar(expected: Char) {
-                skipWhitespace()
-                if (pos >= input.length || input[pos] != expected) {
-                    throw IllegalArgumentException("Expected '$expected' at index $pos")
-                }
-                pos++
-            }
-
-            private fun peekChar(): Char {
-                skipWhitespace()
-                if (pos >= input.length) {
-                    throw IllegalArgumentException("Unexpected end of JSON input at index $pos")
-                }
-                return input[pos]
-            }
-
-            private fun parseNodeList(depth: Int): List<MathNode> {
-                if (depth > MAX_JSON_DEPTH) {
-                    throw IllegalArgumentException("JSON nesting depth exceeds $MAX_JSON_DEPTH")
-                }
-                expectChar('[')
-                skipWhitespace()
-                if (pos < input.length && input[pos] == ']') {
-                    pos++
-                    return emptyList()
-                }
-                val result = ArrayList<MathNode>()
-                while (true) {
-                    result.add(parseNode(depth + 1))
-                    val next = peekChar()
-                    if (next == ',') {
-                        pos++
-                    } else if (next == ']') {
-                        pos++
-                        return result
-                    } else {
-                        throw IllegalArgumentException("Expected ',' or ']' at index $pos")
-                    }
-                }
-            }
-
-            private fun parseNodeListList(depth: Int): List<List<MathNode>> {
-                if (depth > MAX_JSON_DEPTH) {
-                    throw IllegalArgumentException("JSON nesting depth exceeds $MAX_JSON_DEPTH")
-                }
-                expectChar('[')
-                skipWhitespace()
-                if (pos < input.length && input[pos] == ']') {
-                    pos++
-                    return emptyList()
-                }
-                val result = ArrayList<List<MathNode>>()
-                while (true) {
-                    result.add(parseNodeList(depth + 1))
-                    val next = peekChar()
-                    if (next == ',') {
-                        pos++
-                    } else if (next == ']') {
-                        pos++
-                        return result
-                    } else {
-                        throw IllegalArgumentException("Expected ',' or ']' at index $pos")
-                    }
-                }
-            }
-
-            private fun parseNode(depth: Int): MathNode {
-                if (depth > MAX_JSON_DEPTH) {
-                    throw IllegalArgumentException("JSON nesting depth exceeds $MAX_JSON_DEPTH")
-                }
-                expectChar('{')
-                skipWhitespace()
-                if (pos < input.length && input[pos] == '}') {
-                    throw IllegalArgumentException("Empty MathNode JSON object at index $pos")
-                }
-                val fields = LinkedHashMap<String, Any?>()
-                while (true) {
-                    val key = parseString()
-                    if (fields.containsKey(key)) {
-                        throw IllegalArgumentException("Duplicate JSON key '$key' at index $pos")
-                    }
-                    expectChar(':')
-                    val value = parseFieldValue(key, depth)
-                    fields[key] = value
-                    val next = peekChar()
-                    if (next == ',') {
-                        pos++
-                    } else if (next == '}') {
-                        pos++
-                        break
-                    } else {
-                        throw IllegalArgumentException("Expected ',' or '}' at index $pos")
-                    }
-                }
-                return buildNode(fields)
-            }
-
-            private fun parseFieldValue(key: String, depth: Int): Any? {
-                skipWhitespace()
-                if (pos >= input.length) {
-                    throw IllegalArgumentException("Unexpected end of JSON while reading '$key'")
-                }
-                return when (key) {
-                    "type", "text", "name", "kind" -> parseString()
-                    "numerator", "denominator", "content", "argument", "base", "radicand" -> parseNodeList(depth + 1)
-                    "index" -> {
-                        if (input.startsWith("null", pos)) {
-                            pos += 4
-                            null
-                        } else {
-                            parseNodeList(depth + 1)
-                        }
-                    }
-                    "slots", "cells" -> parseNodeListList(depth + 1)
-                    "rows", "columns" -> parseInt()
-                    else -> throw IllegalArgumentException("Unknown MathNode field '$key'")
-                }
-            }
-
-            @Suppress("UNCHECKED_CAST")
-            private fun buildNode(fields: Map<String, Any?>): MathNode {
-                val type = fields["type"] as? String
-                    ?: throw IllegalArgumentException("Missing 'type' field in MathNode JSON")
-                return when (type) {
-                    "symbol" -> {
-                        requireKeys(fields, "type", "text")
-                        Symbol(fields["text"] as String)
-                    }
-                    "fraction" -> {
-                        requireKeys(fields, "type", "numerator", "denominator")
-                        Fraction(
-                            numerator = fields["numerator"] as List<MathNode>,
-                            denominator = fields["denominator"] as List<MathNode>,
-                        )
-                    }
-                    "radical" -> {
-                        requireKeys(fields, "type", "index", "radicand")
-                        Radical(
-                            index = fields["index"] as List<MathNode>?,
-                            radicand = fields["radicand"] as List<MathNode>,
-                        )
-                    }
-                    "superscript" -> {
-                        requireKeys(fields, "type", "content")
-                        Superscript(fields["content"] as List<MathNode>)
-                    }
-                    "group" -> {
-                        requireKeys(fields, "type", "content")
-                        Group(fields["content"] as List<MathNode>)
-                    }
-                    "function" -> {
-                        requireKeys(fields, "type", "name", "argument")
-                        Function(
-                            name = fields["name"] as String,
-                            argument = fields["argument"] as List<MathNode>,
-                        )
-                    }
-                    "absolute" -> {
-                        requireKeys(fields, "type", "content")
-                        Absolute(fields["content"] as List<MathNode>)
-                    }
-                    "logarithm" -> {
-                        requireKeys(fields, "type", "base", "argument")
-                        Logarithm(
-                            base = fields["base"] as List<MathNode>,
-                            argument = fields["argument"] as List<MathNode>,
-                        )
-                    }
-                    "calculus" -> {
-                        requireKeys(fields, "type", "kind", "slots")
-                        val kindName = fields["kind"] as String
-                        val kind = CalculusKind.fromRawName(kindName)
-                            ?: throw IllegalArgumentException("Unknown CalculusKind '$kindName'")
-                        val slots = fields["slots"] as List<List<MathNode>>
-                        if (slots.size != kind.slotCount) {
-                            throw IllegalArgumentException(
-                                "Calculus '$kindName' expected ${kind.slotCount} slots, got ${slots.size}",
-                            )
-                        }
-                        Calculus(kind, slots)
-                    }
-                    "matrix" -> {
-                        requireKeys(fields, "type", "rows", "columns", "cells")
-                        val rows = fields["rows"] as Int
-                        val columns = fields["columns"] as Int
-                        val cells = fields["cells"] as List<List<MathNode>>
-                        if (rows <= 0 || columns <= 0 || rows.toLong() * columns.toLong() != cells.size.toLong()) {
-                            throw IllegalArgumentException(
-                                "Invalid matrix dimensions ${rows}x$columns for ${cells.size} cells",
-                            )
-                        }
-                        Matrix(rows, columns, cells)
-                    }
-                    else -> throw IllegalArgumentException("Unknown MathNode type '$type'")
-                }
-            }
-
-            private fun requireKeys(fields: Map<String, Any?>, vararg expected: String) {
-                if (fields.size != expected.size || !expected.all { fields.containsKey(it) }) {
-                    throw IllegalArgumentException("Invalid fields for MathNode '${fields["type"]}': ${fields.keys}")
-                }
-            }
-
-            private fun parseString(): String {
-                expectChar('"')
-                val sb = StringBuilder()
-                while (pos < input.length) {
-                    val ch = input[pos++]
-                    when (ch) {
-                        '"' -> return sb.toString()
-                        '\\' -> {
-                            if (pos >= input.length) {
-                                throw IllegalArgumentException("Unterminated escape sequence at index $pos")
-                            }
-                            when (val esc = input[pos++]) {
-                                '"' -> sb.append('"')
-                                '\\' -> sb.append('\\')
-                                '/' -> sb.append('/')
-                                'b' -> sb.append('\b')
-                                'f' -> sb.append('\u000C')
-                                'n' -> sb.append('\n')
-                                'r' -> sb.append('\r')
-                                't' -> sb.append('\t')
-                                'u' -> sb.append(parseHex4())
-                                else -> throw IllegalArgumentException("Invalid JSON escape '\\$esc' at index ${pos - 1}")
-                            }
-                        }
-                        else -> {
-                            if (ch.code < 0x20) {
-                                throw IllegalArgumentException("Unescaped control character in JSON string at index ${pos - 1}")
-                            }
-                            sb.append(ch)
-                        }
-                    }
-                }
-                throw IllegalArgumentException("Unterminated JSON string")
-            }
-
-            private fun parseHex4(): Char {
-                if (pos + 4 > input.length) {
-                    throw IllegalArgumentException("Truncated \\u escape at index $pos")
-                }
-                var value = 0
-                repeat(4) {
-                    val ch = input[pos++]
-                    val digit = when (ch) {
-                        in '0'..'9' -> ch - '0'
-                        in 'a'..'f' -> ch - 'a' + 10
-                        in 'A'..'F' -> ch - 'A' + 10
-                        else -> throw IllegalArgumentException("Invalid hex digit '$ch' in \\u escape")
-                    }
-                    value = (value shl 4) or digit
-                }
-                return value.toChar()
-            }
-
-            private fun parseInt(): Int {
-                skipWhitespace()
-                if (pos >= input.length) {
-                    throw IllegalArgumentException("Expected integer at index $pos")
-                }
-                val start = pos
-                if (input[pos] == '-') {
-                    pos++
-                }
-                if (pos >= input.length || input[pos] !in '0'..'9') {
-                    throw IllegalArgumentException("Invalid JSON integer at index $start")
-                }
-                if (input[pos] == '0') {
-                    pos++
-                    if (pos < input.length && input[pos] in '0'..'9') {
-                        throw IllegalArgumentException("Leading zero in JSON integer at index $start")
-                    }
+        private fun readNode(reader: JsonReader): MathNode {
+            val fields = HashMap<String, Any?>()
+            var case: String? = null
+            reader.readObject { key ->
+                if (key in CASES) {
+                    require(case == null && fields.isEmpty()) { "A node has one case" }
+                    case = key
+                    reader.readObject { inner -> fields[inner] = readField(reader, inner) }
                 } else {
-                    while (pos < input.length && input[pos] in '0'..'9') {
-                        pos++
+                    require(case == null) { "A node has one case" }
+                    fields[key] = readField(reader, key)
+                }
+            }
+            val swift = case
+            return if (swift != null) {
+                build(swift, fields, content = "_0", kind = "_0", slots = "_1", text = "_0")
+            } else {
+                val type = requireNotNull(fields.remove("type") as? String) { "Missing 'type' in a node" }
+                // The earlier form always wrote the index of a root, as null for a square root.
+                build(type, fields, content = "content", kind = "kind", slots = "slots", text = "text")
+            }
+        }
+
+        private fun readField(reader: JsonReader, key: String): Any? = when (key) {
+            "type", "text", "name", "kind" -> reader.readString()
+            "rows", "columns" -> requireNotNull(reader.readNumber().toIntOrNull()) { "Not a whole number: $key" }
+            "slots", "cells", "_1" -> reader.readList { readList(reader) }
+            "numerator", "denominator", "content", "argument", "base", "radicand" -> readList(reader)
+            "index" -> if (reader.consumeNull()) null else readList(reader)
+            "_0" -> if (reader.peek() == '"') reader.readString() else readList(reader)
+            else -> throw IllegalArgumentException("Unknown field '$key' in a node")
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun build(
+            type: String,
+            fields: Map<String, Any?>,
+            content: String,
+            kind: String,
+            slots: String,
+            text: String,
+        ): MathNode {
+            fun expect(vararg keys: String) {
+                require(fields.size == keys.size && keys.all(fields::containsKey)) {
+                    "Wrong fields for a $type node: ${fields.keys}"
+                }
+            }
+            fun nodes(key: String) = requireNotNull(fields[key] as? List<MathNode>) { "Missing $key" }
+            fun lists(key: String) = requireNotNull(fields[key] as? List<List<MathNode>>) { "Missing $key" }
+            fun string(key: String) = requireNotNull(fields[key] as? String) { "Missing $key" }
+            return when (type) {
+                "symbol" -> {
+                    expect(text)
+                    Symbol(string(text))
+                }
+                "fraction" -> {
+                    expect("numerator", "denominator")
+                    Fraction(nodes("numerator"), nodes("denominator"))
+                }
+                "radical" -> {
+                    if ("index" in fields) expect("index", "radicand") else expect("radicand")
+                    Radical(fields["index"] as List<MathNode>?, nodes("radicand"))
+                }
+                "superscript" -> {
+                    expect(content)
+                    Superscript(nodes(content))
+                }
+                "group" -> {
+                    expect(content)
+                    Group(nodes(content))
+                }
+                "function" -> {
+                    expect("name", "argument")
+                    Function(string("name"), nodes("argument"))
+                }
+                "absolute" -> {
+                    expect(content)
+                    Absolute(nodes(content))
+                }
+                "logarithm" -> {
+                    expect("base", "argument")
+                    Logarithm(nodes("base"), nodes("argument"))
+                }
+                "calculus" -> {
+                    expect(kind, slots)
+                    val name = string(kind)
+                    val calculus = requireNotNull(CalculusKind.fromRawName(name)) { "Unknown operator '$name'" }
+                    val values = lists(slots)
+                    require(values.size == calculus.slotCount) { "$name has ${calculus.slotCount} slots, not ${values.size}" }
+                    Calculus(calculus, values)
+                }
+                "matrix" -> {
+                    expect("rows", "columns", "cells")
+                    val rows = fields["rows"] as Int
+                    val columns = fields["columns"] as Int
+                    val cells = lists("cells")
+                    require(rows > 0 && columns > 0 && rows.toLong() * columns == cells.size.toLong()) {
+                        "A ${rows}x$columns matrix cannot have ${cells.size} cells"
                     }
+                    Matrix(rows, columns, cells)
                 }
-                if (pos < input.length && (input[pos] == '.' || input[pos] == 'e' || input[pos] == 'E')) {
-                    throw IllegalArgumentException("Non-integer JSON number at index $start")
-                }
-                return input.substring(start, pos).toIntOrNull()
-                    ?: throw IllegalArgumentException("JSON integer out of Int range at index $start")
+                else -> throw IllegalArgumentException("Unknown node type '$type'")
             }
         }
     }
