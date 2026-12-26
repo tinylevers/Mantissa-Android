@@ -226,6 +226,8 @@
     <string name="licence_title">GNU General Public License v3.0</string>
     <string name="third_party_title">Third-party licences</string>
 
+    <string name="third_party_read_apache">Read the Apache License 2.0</string>
+    <string name="apache_licence_title">Apache License 2.0</string>
     <!-- Graph & Graph Accessibility -->
     <string name="graph_label">Graph</string>
     <string name="graph_action_zoom_in">Zoom in</string>

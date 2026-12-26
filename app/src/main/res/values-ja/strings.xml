@@ -226,6 +226,8 @@
     <string name="licence_title">GNU 一般公衆利用許諾書 v3.0</string>
     <string name="third_party_title">サードパーティライセンス</string>
 
+    <string name="third_party_read_apache">Apache License 2.0 の本文を読む</string>
+    <string name="apache_licence_title">Apache License 2.0</string>
     <!-- Graph & Graph Accessibility -->
     <string name="graph_label">グラフ</string>
     <string name="graph_action_zoom_in">拡大</string>

@@ -34,10 +34,13 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.annotation.RawRes
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -328,7 +331,11 @@ fun SettingsView(
     }
 
     if (showsGplLicence) {
-        GplLicenceDialog(onDismiss = { showsGplLicence = false })
+        LicenceTextDialog(
+            title = R.string.licence_title,
+            text = R.raw.license_gpl3,
+            onDismiss = { showsGplLicence = false },
+        )
     }
     if (showsThirdParty) {
         ThirdPartyLicencesDialog(onDismiss = { showsThirdParty = false })
@@ -535,12 +542,16 @@ private fun openExternalUrl(context: Context, url: String) {
 }
 
 @Composable
-private fun GplLicenceDialog(onDismiss: () -> Unit) {
+private fun LicenceTextDialog(
+    @StringRes title: Int,
+    @RawRes text: Int,
+    onDismiss: () -> Unit,
+) {
     val palette = LocalMantissaPalette.current
     val resources = LocalResources.current
-    val paragraphs = remember(resources) {
+    val paragraphs = remember(resources, text) {
         val raw = runCatching {
-            resources.openRawResource(R.raw.license_gpl3).bufferedReader().use { it.readText() }
+            resources.openRawResource(text).bufferedReader().use { it.readText() }
         }.getOrNull()
         if (raw.isNullOrBlank()) emptyList() else parseLicenseParagraphs(raw)
     }
@@ -573,7 +584,7 @@ private fun GplLicenceDialog(onDismiss: () -> Unit) {
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.licence_title),
+                        text = stringResource(title),
                         color = palette.primaryText,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -606,6 +617,14 @@ private fun GplLicenceDialog(onDismiss: () -> Unit) {
 private fun ThirdPartyLicencesDialog(onDismiss: () -> Unit) {
     val palette = LocalMantissaPalette.current
     val entries = remember { THIRD_PARTY_COMPONENTS }
+    var showsApacheText by rememberSaveable { mutableStateOf(false) }
+    if (showsApacheText) {
+        LicenceTextDialog(
+            title = R.string.apache_licence_title,
+            text = R.raw.license_apache2,
+            onDismiss = { showsApacheText = false },
+        )
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -650,6 +669,18 @@ private fun ThirdPartyLicencesDialog(onDismiss: () -> Unit) {
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item {
+                        TextButton(
+                            onClick = { showsApacheText = true },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.third_party_read_apache),
+                                color = palette.accentText,
+                                fontSize = 15.sp,
+                            )
+                        }
+                    }
                     items(entries) { component ->
                         val shape = RoundedCornerShape(12.dp)
                         Column(
@@ -692,6 +723,7 @@ private data class ThirdPartyComponent(
     val licence: String,
 )
 
+/** Everything on the release runtime classpath; `THIRD_PARTY.md` lists the artifacts one by one. */
 private val THIRD_PARTY_COMPONENTS = listOf(
     ThirdPartyComponent(
         name = "Kotlin Standard Library",
@@ -699,33 +731,32 @@ private val THIRD_PARTY_COMPONENTS = listOf(
         licence = "Apache License 2.0",
     ),
     ThirdPartyComponent(
-        name = "Kotlinx Coroutines",
-        artifact = "org.jetbrains.kotlinx:kotlinx-coroutines-android (1.10.2)",
+        name = "Kotlin extension libraries",
+        artifact = "org.jetbrains.kotlinx:kotlinx-coroutines (1.10.2), kotlinx-serialization-core (1.7.3)",
         licence = "Apache License 2.0",
     ),
     ThirdPartyComponent(
-        name = "AndroidX Core KTX",
-        artifact = "androidx.core:core-ktx (1.18.0)",
+        name = "JetBrains Java Annotations",
+        artifact = "org.jetbrains:annotations (23.0.0)",
         licence = "Apache License 2.0",
     ),
     ThirdPartyComponent(
-        name = "AndroidX AppCompat",
-        artifact = "androidx.appcompat:appcompat (1.7.1)",
+        name = "AndroidX (Jetpack Compose, Material 3 and the libraries they use)",
+        artifact = "androidx: activity, annotation, appcompat, arch.core, autofill, collection, compose, " +
+            "concurrent, core, cursoradapter, customview, documentfile, drawerlayout, dynamicanimation, " +
+            "emoji2, fragment, graphics, interpolator, legacy, lifecycle, loader, localbroadcastmanager, " +
+            "navigationevent, print, profileinstaller, resourceinspection, savedstate, startup, tracing, " +
+            "transition, vectordrawable, versionedparcelable, viewpager, window",
         licence = "Apache License 2.0",
     ),
     ThirdPartyComponent(
-        name = "AndroidX Activity Compose",
-        artifact = "androidx.activity:activity-compose (1.13.0)",
+        name = "JSpecify",
+        artifact = "org.jspecify:jspecify (1.0.0)",
         licence = "Apache License 2.0",
     ),
     ThirdPartyComponent(
-        name = "AndroidX Lifecycle Runtime KTX",
-        artifact = "androidx.lifecycle:lifecycle-runtime-ktx (2.10.0)",
-        licence = "Apache License 2.0",
-    ),
-    ThirdPartyComponent(
-        name = "Jetpack Compose BOM (UI & Material 3)",
-        artifact = "androidx.compose:compose-bom (2026.03.01)",
+        name = "Guava ListenableFuture",
+        artifact = "com.google.guava:listenablefuture (1.0)",
         licence = "Apache License 2.0",
     ),
 )
