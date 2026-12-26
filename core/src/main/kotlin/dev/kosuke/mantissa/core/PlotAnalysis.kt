@@ -161,12 +161,17 @@ object PlotAnalysis {
                 roots.add(x)
             }
         }
+        // A run of zero samples is a value that underflowed, or a curve lying along the axis, not a set of roots.
+        fun isIsolatedZero(index: Int): Boolean =
+            data[index].y == 0.0 &&
+                (index == 0 || data[index - 1].y != 0.0) &&
+                (index == data.lastIndex || data[index + 1].y != 0.0)
         for (index in 0 until data.size - 1) {
             val p = data[index]
             val q = data[index + 1]
             if (!p.y.isFinite() || !q.y.isFinite()) continue
             if (p.y == 0.0) {
-                add(p.x)
+                if (isIsolatedZero(index)) add(p.x)
                 continue
             }
             if (!((p.y < 0.0 && q.y > 0.0) || (p.y > 0.0 && q.y < 0.0))) continue
@@ -198,7 +203,7 @@ object PlotAnalysis {
                 add(x)
             }
         }
-        if (data.isNotEmpty() && data.last().y == 0.0) {
+        if (data.isNotEmpty() && isIsolatedZero(data.lastIndex)) {
             add(data.last().x)
         }
         return roots

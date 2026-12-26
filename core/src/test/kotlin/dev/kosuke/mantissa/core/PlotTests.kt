@@ -27,6 +27,14 @@ class PlotTests {
     private fun near(points: List<PlotPoint>, kind: PlotPoint.Kind): List<Double> =
         points.filter { it.kind == kind }.map { it.x }
 
+    @Test
+    fun aValueThatUnderflowsToZeroHasNoRootsThere() {
+        assertEquals(emptyList<Double>(), near(points(listOf("exp(-x^2)"), from = -45.0, to = 45.0), PlotPoint.Kind.Root))
+        assertEquals(1, near(points(listOf("x-1"), from = -5.0, to = 5.0), PlotPoint.Kind.Root).size)
+        // A zero on the last sample is still a root.
+        assertEquals(listOf(5.0), near(points(listOf("x-5"), from = 0.0, to = 5.0), PlotPoint.Kind.Root))
+    }
+
     // MARK: PlotFunctionTests
 
     @Test
