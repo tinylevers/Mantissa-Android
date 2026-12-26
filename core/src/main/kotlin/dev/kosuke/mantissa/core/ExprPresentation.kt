@@ -1,6 +1,5 @@
 package dev.kosuke.mantissa.core
 
-import kotlin.math.sign
 
 /** Layout and ordering rules shared between linear rendering and typesetting. */
 internal object Presentation {
@@ -40,56 +39,56 @@ internal object Presentation {
     }
 
     fun displayOrder(terms: List<Expr>): List<Expr> {
-        val allUnknowns = terms.flatMapTo(HashSet()) { it.freeSymbols }
-        val hasUnknowns = allUnknowns.isNotEmpty()
-        val hasMultipleUnknowns = allUnknowns.size > 1
+        val hasUnknowns = terms.any { it.freeSymbols.isNotEmpty() }
         fun group(term: Expr): Int {
             if (term is Expr.Number) return if (hasUnknowns) 2 else 0
             if (term.freeSymbols.isEmpty()) return if (term.containsImaginaryUnit) 3 else 1
             return 0
         }
 
-        val indexed = terms.mapIndexed { index, term -> index to term }
-        val sorted = indexed.sortedWith { (ia, ta), (ib, tb) ->
-            if (ia == ib) return@sortedWith 0
-            val ga = group(ta)
-            val gb = group(tb)
-            if (ga != gb) return@sortedWith ga.compareTo(gb)
+        fun precedes(a: IndexedValue<Expr>, b: IndexedValue<Expr>): Boolean {
+            val ga = group(a.value)
+            val gb = group(b.value)
+            if (ga != gb) return ga < gb
             if (hasUnknowns) {
-                val da = degree(ta)
-                val db = degree(tb)
-                val degCmp = db.compareTo(da)
-                if (degCmp != 0) return@sortedWith degCmp
-                // For multivariate sums, ordering monomials before non-monomials guarantees a strict
-                // weak order for TimSort while keeping plain monomials before root terms.
-                // For univariate sums, like-degree monomials are already merged by makeSum, so canonical
-                // index order preserves iOS presentation (e.g. `√(1 - x^2) + x asin(x)`, `-2x ln(x) + 2x + x ln(x)^2`).
-                if (hasMultipleUnknowns) {
-                    val ea = monomialPowers(ta)
-                    val eb = monomialPowers(tb)
-                    val ma = ea == null
-                    val mb = eb == null
-                    if (ma != mb) return@sortedWith ma.compareTo(mb)
-                    if (ea != null && eb != null) {
-                        val names = (ea.keys + eb.keys).sorted()
-                        for (name in names) {
-                            val pa = ea[name] ?: 0
-                            val pb = eb[name] ?: 0
-                            if (pa != pb) return@sortedWith pb.compareTo(pa)
-                        }
-                    } else {
-                        val ka = ta.freeSymbols.sorted().joinToString("")
-                        val kb = tb.freeSymbols.sorted().joinToString("")
-                        if (ka != kb) return@sortedWith ka.compareTo(kb).sign
+                val da = degree(a.value)
+                val db = degree(b.value)
+                if (da != db) return da > db
+                // Same degree: a plain monomial before a term with a root in it (−b + √(b² − 4ac)), then by the powers of
+                // the unknowns in alphabetical order, so that x comes before y and a²b before ab².
+                val ea = monomialPowers(a.value)
+                val eb = monomialPowers(b.value)
+                val ma = ea != null
+                val mb = eb != null
+                if (ma != mb && (if (ma) b.value else a.value).hasRoot) return ma
+                if (ea != null && eb != null) {
+                    for (name in (ea.keys + eb.keys).sorted()) {
+                        val pa = ea[name] ?: 0
+                        val pb = eb[name] ?: 0
+                        if (pa != pb) return pa > pb
                     }
+                } else {
+                    val ka = a.value.freeSymbols.sorted().joinToString("")
+                    val kb = b.value.freeSymbols.sorted().joinToString("")
+                    if (ka != kb) return ka < kb
                 }
             } else {
-                val na = splitSign(ta).first
-                val nb = splitSign(tb).first
-                if (na != nb) return@sortedWith na.compareTo(nb)
+                val na = splitSign(a.value).first
+                val nb = splitSign(b.value).first
+                if (na != nb) return !na
             }
-            ia.compareTo(ib)
-        }.map { it.second }
+            return a.index < b.index
+        }
+
+        // An insertion sort, as short lists are sorted on iOS: the rule about roots does not give a total order for every
+        // mix of terms, which `sortedWith` may reject with an exception.
+        val ordered = ArrayList<IndexedValue<Expr>>(terms.size)
+        for (item in terms.withIndex()) {
+            var at = ordered.size
+            while (at > 0 && precedes(item, ordered[at - 1])) at -= 1
+            ordered.add(at, item)
+        }
+        val sorted = ordered.map { it.value }
 
         if (hasUnknowns && sorted.size == 2 &&
             splitSign(sorted[0]).first && !splitSign(sorted[1]).first && !sorted[1].hasRoot

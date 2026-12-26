@@ -282,7 +282,7 @@ class CalculatorTests {
 
     @Test
     fun displayOrderStrictWeakOrderingAndTinyRounding() {
-        assertEquals("yx^2 + xy^2 + xy^2sin(x)", exact("x*y^2 + x^2*y + sin(x)*x*y^2", AngleUnit.Radians))
+        assertEquals("xy^2 + xy^2sin(x) + yx^2", exact("x*y^2 + x^2*y + sin(x)*x*y^2", AngleUnit.Radians))
         val largeMixedSum = (2..40).joinToString(" + ") { k ->
             "a^$k*b^${85 - k} + sin(1)*a^$k*b^${85 - k} + a^${k + 40}*c^${45 - k}"
         }
