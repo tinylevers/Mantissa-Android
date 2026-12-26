@@ -3,8 +3,6 @@ package dev.kosuke.mantissa.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import dev.kosuke.mantissa.BuildConfig
 import dev.kosuke.mantissa.R
 import dev.kosuke.mantissa.core.AngleUnit
 import dev.kosuke.mantissa.model.AppLanguage
@@ -88,7 +87,6 @@ fun SettingsView(
 ) {
     val palette = LocalMantissaPalette.current
     val context = LocalContext.current
-    val appVersion = rememberAppVersion()
     var showsGplLicence by remember { mutableStateOf(false) }
     var showsThirdParty by remember { mutableStateOf(false) }
 
@@ -281,7 +279,7 @@ fun SettingsView(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = stringResource(R.string.settings_version, appVersion),
+                            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                             color = palette.supportingText,
                             fontSize = 14.sp,
                         )
@@ -527,25 +525,6 @@ private fun ActionDisclosureRow(
     }
 }
 
-@Composable
-private fun rememberAppVersion(): String {
-    val context = LocalContext.current
-    return remember(context) {
-        runCatching {
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo(
-                    context.packageName,
-                    PackageManager.PackageInfoFlags.of(0L),
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo(context.packageName, 0)
-            }
-            info.versionName?.takeIf { it.isNotBlank() }
-        }.getOrNull() ?: FALLBACK_APP_VERSION
-    }
-}
-
 private fun openExternalUrl(context: Context, url: String) {
     val intent = Intent(Intent.ACTION_VIEW, url.toUri())
     try {
@@ -712,8 +691,6 @@ private data class ThirdPartyComponent(
     val artifact: String,
     val licence: String,
 )
-
-private const val FALLBACK_APP_VERSION = "1.2.1"
 
 private val THIRD_PARTY_COMPONENTS = listOf(
     ThirdPartyComponent(

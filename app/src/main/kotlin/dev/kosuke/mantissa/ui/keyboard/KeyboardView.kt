@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -1216,7 +1217,7 @@ private fun alternateLabel(alternate: KeySpec.Alternate): String = when (alterna
 
 @Composable
 private fun spokenKeyDescription(spec: KeySpec): String {
-    val resources = androidx.compose.ui.platform.LocalResources.current
+    val resources = LocalResources.current
     return when (spec.id) {
         "fraction" -> stringResource(R.string.key_fraction)
         "root" -> stringResource(R.string.key_square_root)

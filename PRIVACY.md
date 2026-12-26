@@ -25,4 +25,4 @@ Nothing. The app never opens a network connection, so there is nothing to send a
 
 ## Questions
 
-Questions about privacy: use the contact form at https://tinylevers.pages.dev/mantissa/support/.
+Questions about privacy: open an issue at https://github.com/tinylevers/Mantissa-Android/issues.
