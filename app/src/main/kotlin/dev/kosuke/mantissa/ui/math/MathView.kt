@@ -15,8 +15,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -252,6 +254,21 @@ private sealed class LineItem {
     data object EmptyBox : LineItem()
     data class Node(val index: Int) : LineItem()
     data class MatrixWithExponent(val index: Int) : LineItem()
+    data class Digits(val start: Int, val end: Int) : LineItem()
+}
+
+/**
+ * Longest stretch of digits drawn as one text. A factorial has thousands of them, and one text each takes
+ * seconds to lay out; only a line that cannot be edited may join them, since the cursor sits between nodes.
+ */
+private const val MAX_DIGIT_RUN = 64
+
+private fun MathNode.isDigit(): Boolean = this is MathNode.Symbol && text.length == 1 && text[0] in '0'..'9'
+
+private fun digitRunEnd(nodes: List<MathNode>, start: Int): Int {
+    var end = start
+    while (end < nodes.size && end - start < MAX_DIGIT_RUN && nodes[end].isDigit()) end += 1
+    return end
 }
 
 @Composable
@@ -282,6 +299,14 @@ private fun MathLine(
                     add(LineItem.MatrixWithExponent(index))
                     index += 2
                     continue
+                }
+                if (address == null && cursor == null) {
+                    val end = digitRunEnd(nodes, index)
+                    if (end - index > 1) {
+                        add(LineItem.Digits(index, end))
+                        index = end
+                        continue
+                    }
                 }
                 add(LineItem.Node(index))
             }
@@ -320,6 +345,17 @@ private fun MathLine(
                             Modifier
                         }
                         PlaceholderBox(fontSize = fontSize, modifier = boxModifier)
+                    }
+                    is LineItem.Digits -> {
+                        SymbolView(
+                            text = buildString {
+                                for (i in item.start until item.end) append((nodes[i] as MathNode.Symbol).text)
+                            },
+                            fontSize = fontSize,
+                            textColor = textColor,
+                            isSign = false,
+                            hideSemantics = hideLeafSemantics,
+                        )
                     }
                     is LineItem.Node -> {
                         NodeWithSpots(
@@ -499,11 +535,19 @@ private fun MathNodeView(
             val outerPadPx = (sizePx * 0.03f).roundToInt().coerceAtLeast(1)
             val barThicknessPx = maxOf(with(density) { 1.dp.toPx() }, sizePx * 0.055f).roundToInt().coerceAtLeast(1)
 
+            // The rule is drawn, not measured as a child: under 1/5000! it is wider than Constraints can describe.
+            var barTop by remember { mutableIntStateOf(0) }
             Layout(
                 content = {
                     Slot(node.numerator, 0)
-                    Box(Modifier.background(textColor))
                     Slot(node.denominator, 1)
+                },
+                modifier = Modifier.drawBehind {
+                    drawRect(
+                        color = textColor,
+                        topLeft = Offset(outerPadPx.toFloat(), barTop.toFloat()),
+                        size = Size(size.width - outerPadPx * 2, barThicknessPx.toFloat()),
+                    )
                 },
             ) { measurables, constraints ->
                 val childConstraints = constraints.copy(
@@ -513,19 +557,16 @@ private fun MathNodeView(
                     maxHeight = Constraints.Infinity,
                 )
                 val num = measurables[0].measure(childConstraints)
-                val den = measurables[2].measure(childConstraints)
-                val barWidth = maxOf(num.width, den.width) + barPadPx * 2
-                val bar = measurables[1].measure(Constraints.fixed(barWidth, barThicknessPx))
+                val den = measurables[1].measure(childConstraints)
 
-                val totalWidth = barWidth + outerPadPx * 2
-                val barTop = num.height + spacingPx
-                val barAxisY = barTop + barThicknessPx / 2
-                val totalHeight = barTop + barThicknessPx + spacingPx + den.height
+                val totalWidth = maxOf(num.width, den.width) + barPadPx * 2 + outerPadPx * 2
+                barTop = num.height + spacingPx
+                val denTop = num.height + spacingPx + barThicknessPx + spacingPx
+                val barAxisY = num.height + spacingPx + barThicknessPx / 2
 
-                layout(totalWidth, totalHeight, alignmentLines = mapOf(MathAxis to barAxisY)) {
+                layout(totalWidth, denTop + den.height, alignmentLines = mapOf(MathAxis to barAxisY)) {
                     num.placeRelative((totalWidth - num.width) / 2, 0)
-                    bar.placeRelative(outerPadPx, barTop)
-                    den.placeRelative((totalWidth - den.width) / 2, barTop + barThicknessPx + spacingPx)
+                    den.placeRelative((totalWidth - den.width) / 2, denTop)
                 }
             }
         }

@@ -140,7 +140,7 @@ object SpokenMath {
         val parts = ArrayList<String>()
         var joinable = false
 
-        for (node in nodes) {
+        for (node in joinDigits(nodes)) {
             when (node) {
                 is MathNode.Symbol -> {
                     val symbol = node.text
@@ -190,6 +190,27 @@ object SpokenMath {
             }
         }
         return parts.joinToString(" ")
+    }
+
+    /** Joins digits up front: appending thousands of them one at a time to a growing string is quadratic. */
+    private fun joinDigits(nodes: List<MathNode>): List<MathNode> {
+        val joined = ArrayList<MathNode>(nodes.size)
+        val run = StringBuilder()
+        fun flush() {
+            if (run.isEmpty()) return
+            joined.add(MathNode.Symbol(run.toString()))
+            run.clear()
+        }
+        for (node in nodes) {
+            if (node is MathNode.Symbol && node.text.length == 1 && node.text[0].isDigit()) {
+                run.append(node.text)
+            } else {
+                flush()
+                joined.add(node)
+            }
+        }
+        flush()
+        return joined
     }
 
     private fun isNumeric(text: String): Boolean =
