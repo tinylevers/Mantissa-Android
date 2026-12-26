@@ -98,7 +98,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyIntentExtras(launchIntent: Intent?) {
-        if (launchIntent == null) return
+        if (!BuildConfig.DEBUG || launchIntent == null) return
         val input = launchIntent.getStringExtra(EXTRA_INPUT)?.takeIf { it.isNotEmpty() }
         val mode = launchIntent.getStringExtra(EXTRA_KEYBOARD_MODE)?.takeIf { it.isNotBlank() }
         val angleUnit = launchIntent.getStringExtra(EXTRA_ANGLE_UNIT)?.takeIf { it.isNotBlank() }
