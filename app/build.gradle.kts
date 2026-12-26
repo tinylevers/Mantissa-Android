@@ -18,6 +18,11 @@ android {
         versionName = "1.2.2"
     }
 
+    androidResources {
+        // Only the languages the app is written in, so libraries do not bring in their own translations.
+        localeFilters += listOf("en", "ja")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
