@@ -1,6 +1,6 @@
 # Mantissa Android Port Specification
 
-This document defines the phased roadmap for porting iOS `Mantissa` (`../../iOS/Mantissa/`) to native Android (`Kotlin + Jetpack Compose`) inside `Mantissa-Android`.
+This document defines the phased roadmap for porting iOS `Mantissa` ([tinylevers/Mantissa](https://github.com/tinylevers/Mantissa)) to native Android (`Kotlin + Jetpack Compose`) inside `Mantissa-Android`.
 
 ## Milestones
 
@@ -12,7 +12,7 @@ This document defines the phased roadmap for porting iOS `Mantissa` (`../../iOS/
 - Verify `./gradlew :core:test` and `./gradlew :app:assembleDebug` succeed on JDK 21.
 
 ### M1-1: Numeric Foundation (`:core`)
-Port from `../../iOS/Mantissa/Sources/MantissaCore/`:
+Port from [`Sources/MantissaCore/`](https://github.com/tinylevers/Mantissa/tree/main/Sources/MantissaCore):
 - `MathError.kt` (typed error hierarchy: `DivisionByZero`, `Domain`, `Overflow`, `NotNumeric`)
 - `BigInt.kt` + `BigIntMath.kt` (backed by `java.math.BigInteger`, truncating division matching Swift `Int`/`BigInt`, floor division, `isqrt`, decimal digit count)
 - `Rational.kt` (canonical reduced fractions, exact decimal literal parser)
@@ -43,7 +43,7 @@ Port:
 - **Acceptance Gate**: Editor interaction tests, plot contour/root/extrema tests, and `RandomInputTests` fuzzing gate.
 
 ### M1-5: Jetpack Compose UI, Localization & Accessibility (`:app`)
-Build native Android UI following iOS feature parity (`../../iOS/Mantissa/docs/screen-design.md`, `ipad-design.md`, `accessibility.md`, `statistics.md`):
+Build native Android UI following iOS feature parity ([`docs/`](https://github.com/tinylevers/Mantissa/tree/main/docs): `screen-design.md`, `ipad-design.md`, `accessibility.md`, `statistics.md`):
 - `MathView` (Compose Canvas typesetting of `MathNode` tree with cursor and selection)
 - `GraphView` (Compose Canvas pan/pinch zoom, curve/contour drawing, tappable roots/extrema/intersections)
 - Maths Keyboard (7 pages: Basic, Functions, Trig, Calculus, Matrix, Statistics, Probability; 3 modes: Standard, Matrix, Stat; long-press slide alternatives)

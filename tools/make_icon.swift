@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Draws the Mantissa Android app icon matching the iOS icon (../../iOS/Mantissa/tools/make_icon.swift):
+// Draws the Mantissa Android app icon matching the iOS icon (https://github.com/tinylevers/Mantissa/blob/main/tools/make_icon.swift):
 // a radical sign over the dotted empty box that marks an unfilled slot in the editor.
 //
 //   swift tools/make_icon.swift app/src/main/res
