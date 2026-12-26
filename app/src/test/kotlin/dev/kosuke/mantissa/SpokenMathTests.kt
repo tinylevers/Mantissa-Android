@@ -13,8 +13,8 @@ import java.util.Locale
 
 /** Port of iOS `SpokenMathTests.swift` for both English and Japanese TalkBack speech. */
 class SpokenMathTests {
-    private val en = Locale.ENGLISH
-    private val ja = Locale.JAPANESE
+    private val en = XmlSpeechResources(Locale.ENGLISH)
+    private val ja = XmlSpeechResources(Locale.JAPANESE)
 
     private fun nodes(text: String): List<MathNode> {
         val editor = MathEditor()
@@ -22,8 +22,8 @@ class SpokenMathTests {
         return editor.lines[0]
     }
 
-    private fun spoken(text: String, locale: Locale = en): String =
-        SpokenMath.text(nodes(text), locale)
+    private fun spoken(text: String, resources: XmlSpeechResources = en): String =
+        SpokenMath.text(nodes(text), resources)
 
     @Test
     fun englishEquationsNumbersPowersFractionsAndRoots() {

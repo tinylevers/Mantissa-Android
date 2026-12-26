@@ -1,26 +1,30 @@
 package dev.kosuke.mantissa.accessibility
 
+import android.content.res.Resources
+import dev.kosuke.mantissa.R
 import dev.kosuke.mantissa.core.PlotPoint
 import dev.kosuke.mantissa.ui.graph.GraphModel
 import java.util.Locale
 
 /**
- * Spoken graph summaries for TalkBack in English and Japanese, describing curve/relation counts,
- * viewport range, scatter data point counts, and up to 8 notable points.
+ * Spoken graph summaries for TalkBack using localized string resources, describing curve/relation
+ * counts, viewport range, scatter data point counts, and up to 8 notable points.
  */
 object GraphAccessibility {
     private const val MAX_MARKED_POINTS = 8
 
-    fun spokenSummary(model: GraphModel, locale: Locale = Locale.getDefault()): String {
-        val ja = locale.language == Locale.JAPANESE.language
+    fun spokenSummary(model: GraphModel, resources: Resources): String =
+        spokenSummary(model, AndroidSpeechResources(resources))
+
+    fun spokenSummary(model: GraphModel, resources: SpeechResources): String {
         val curves = model.functions.size + model.content.relations.size
         val sentences = ArrayList<String>()
 
         sentences.add(
             if (curves == 1) {
-                if (ja) "曲線が 1 本のグラフ．" else "Graph with one curve."
+                resources.get(R.string.graph_summary_one_curve)
             } else {
-                if (ja) "曲線が $curves 本のグラフ．" else "Graph with $curves curves."
+                resources.get(R.string.graph_summary_many_curves, curves)
             },
         )
 
@@ -29,45 +33,39 @@ object GraphAccessibility {
         val xMax = formatNumber(viewport.xMax)
         val yMin = formatNumber(viewport.yMin)
         val yMax = formatNumber(viewport.yMax)
-        sentences.add(
-            if (ja) {
-                "x は $xMin から $xMax，y は $yMin から $yMax を表示しています．"
-            } else {
-                "The graph shows x from $xMin to $xMax and y from $yMin to $yMax."
-            },
-        )
+        sentences.add(resources.get(R.string.graph_summary_range, xMin, xMax, yMin, yMax))
 
         val dataCount = model.content.points.size
         if (dataCount > 0) {
             sentences.add(
                 if (dataCount == 1) {
-                    if (ja) "データ点が 1 個あります．" else "It shows one data point."
+                    resources.get(R.string.graph_summary_one_data_point)
                 } else {
-                    if (ja) "データ点が $dataCount 個あります．" else "It shows $dataCount data points."
+                    resources.get(R.string.graph_summary_many_data_points, dataCount)
                 },
             )
         }
 
         for (marked in model.points.take(MAX_MARKED_POINTS)) {
-            val coords = formatPoint(marked.x, marked.y, ja)
-            val sentence = when (marked.kind) {
-                PlotPoint.Kind.Root -> if (ja) "零点は $coords．" else "Root at $coords."
-                PlotPoint.Kind.XIntercept -> if (ja) "x 切片は $coords．" else "x-intercept at $coords."
-                PlotPoint.Kind.YIntercept -> if (ja) "y 切片は $coords．" else "y-intercept at $coords."
-                PlotPoint.Kind.Minimum -> if (ja) "極小は $coords．" else "Minimum at $coords."
-                PlotPoint.Kind.Maximum -> if (ja) "極大は $coords．" else "Maximum at $coords."
-                PlotPoint.Kind.Intersection -> if (ja) "交点は $coords．" else "Intersection at $coords."
+            val coords = formatPoint(marked.x, marked.y, resources)
+            val sentenceId = when (marked.kind) {
+                PlotPoint.Kind.Root -> R.string.graph_summary_root_at
+                PlotPoint.Kind.XIntercept -> R.string.graph_summary_x_intercept_at
+                PlotPoint.Kind.YIntercept -> R.string.graph_summary_y_intercept_at
+                PlotPoint.Kind.Minimum -> R.string.graph_summary_minimum_at
+                PlotPoint.Kind.Maximum -> R.string.graph_summary_maximum_at
+                PlotPoint.Kind.Intersection -> R.string.graph_summary_intersection_at
             }
-            sentences.add(sentence)
+            sentences.add(resources.get(sentenceId, coords))
         }
 
         return sentences.joinToString(" ")
     }
 
-    private fun formatPoint(x: Double, y: Double, ja: Boolean): String {
+    private fun formatPoint(x: Double, y: Double, resources: SpeechResources): String {
         val sx = formatNumber(x)
         val sy = formatNumber(y)
-        return if (ja) "($sx，$sy)" else "($sx, $sy)"
+        return resources.get(R.string.graph_summary_point_coords, sx, sy)
     }
 
     /** Formats like C/Swift `%.4g` with trailing fractional zeros trimmed and `-0` normalized to `0`. */

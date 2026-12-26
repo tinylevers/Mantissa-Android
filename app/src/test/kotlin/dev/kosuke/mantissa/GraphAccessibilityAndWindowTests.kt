@@ -18,23 +18,25 @@ class GraphAccessibilityAndWindowTests {
 
     @Test
     fun graphSummaryInEnglishAndJapanese() {
-        val eqSummary = GraphAccessibility.spokenSummary(graph("x^2-5x+6=0"), Locale.ENGLISH)
+        val en = XmlSpeechResources(Locale.ENGLISH)
+        val ja = XmlSpeechResources(Locale.JAPANESE)
+        val eqSummary = GraphAccessibility.spokenSummary(graph("x^2-5x+6=0"), en)
         assertTrue(eqSummary.startsWith("Graph with one curve."), eqSummary)
         assertTrue(eqSummary.contains("The graph shows x from"), eqSummary)
 
-        val parabola = GraphAccessibility.spokenSummary(graph("x^2-5x+6"), Locale.ENGLISH)
+        val parabola = GraphAccessibility.spokenSummary(graph("x^2-5x+6"), en)
         assertTrue(parabola.contains("(2, 0)"), parabola)
         assertTrue(parabola.contains("(3, 0)"), parabola)
         assertTrue(parabola.contains("(0, 6)"), parabola)
         assertTrue(parabola.contains("Minimum at (2.5, -0.25)"), parabola)
 
-        val pair = GraphAccessibility.spokenSummary(graph("y=x\ny=-x+4"), Locale.ENGLISH)
+        val pair = GraphAccessibility.spokenSummary(graph("y=x\ny=-x+4"), en)
         assertTrue(pair.startsWith("Graph with 2 curves."), pair)
 
-        val reg = GraphAccessibility.spokenSummary(graph("linreg([[1,2],[2,4],[3,5],[4,4],[5,5]])"), Locale.ENGLISH)
+        val reg = GraphAccessibility.spokenSummary(graph("linreg([[1,2],[2,4],[3,5],[4,4],[5,5]])"), en)
         assertTrue(reg.contains("It shows 5 data points."), reg)
 
-        val jaSummary = GraphAccessibility.spokenSummary(graph("x^2-5x+6"), Locale.JAPANESE)
+        val jaSummary = GraphAccessibility.spokenSummary(graph("x^2-5x+6"), ja)
         assertTrue(jaSummary.startsWith("曲線が 1 本のグラフ．"), jaSummary)
         assertTrue(jaSummary.contains("極小は (2.5，-0.25)"), jaSummary)
     }

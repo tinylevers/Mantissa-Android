@@ -1216,7 +1216,7 @@ private fun alternateLabel(alternate: KeySpec.Alternate): String = when (alterna
 
 @Composable
 private fun spokenKeyDescription(spec: KeySpec): String {
-    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val resources = androidx.compose.ui.platform.LocalResources.current
     return when (spec.id) {
         "fraction" -> stringResource(R.string.key_fraction)
         "root" -> stringResource(R.string.key_square_root)
@@ -1233,30 +1233,25 @@ private fun spokenKeyDescription(spec: KeySpec): String {
         "matrix" -> stringResource(R.string.key_matrix_2x2)
         "matrix3" -> stringResource(R.string.key_matrix_3x3)
         "vector" -> stringResource(R.string.key_vector_3)
+        "lim" -> stringResource(R.string.key_limit)
+        "d/dx" -> stringResource(R.string.key_derivative)
+        "∫" -> stringResource(R.string.key_integral)
+        "Σ" -> stringResource(R.string.key_sum)
+        "eˣ" -> stringResource(R.string.key_exp_x)
+        "identity" -> stringResource(R.string.key_identity_matrix)
+        "A⁻¹" -> stringResource(R.string.key_matrix_inverse)
+        "Aᵀ" -> stringResource(R.string.key_matrix_transpose)
+        "eigvals" -> stringResource(R.string.key_eigenvalues)
+        "above" -> stringResource(R.string.key_limit_above)
+        "below" -> stringResource(R.string.key_limit_below)
+        "⁻¹" -> stringResource(R.string.key_reciprocal_power)
         else -> {
-            val ja = locale.language == Locale.JAPANESE.language
-            when (spec.id) {
-                "lim" -> if (ja) "極限" else "limit"
-                "d/dx" -> if (ja) "微分" else "derivative"
-                "∫" -> if (ja) "積分" else "integral"
-                "Σ" -> if (ja) "総和" else "sum"
-                "eˣ" -> if (ja) "eのx乗" else "e to the x"
-                "identity" -> if (ja) "単位行列" else "identity matrix"
-                "A⁻¹" -> if (ja) "逆行列" else "inverse"
-                "Aᵀ" -> if (ja) "転置" else "transpose"
-                "eigvals" -> if (ja) "固有値" else "eigenvalues"
-                "above" -> if (ja) "右極限" else "from above"
-                "below" -> if (ja) "左極限" else "from below"
-                "⁻¹" -> if (ja) "マイナス1乗" else "to the power minus 1"
-                else -> {
-                    val action = spec.actions.singleOrNull()
-                    when (action) {
-                        is KeyAction.Symbol -> SpokenMath.text(listOf(MathNode.Symbol(action.text)), locale)
-                        is KeyAction.Literal -> SpokenMath.text(listOf(MathNode.Symbol(action.text)), locale)
-                        is KeyAction.Function -> SpokenMath.functionWord(action.name, locale)
-                        else -> spec.id
-                    }
-                }
+            val action = spec.actions.singleOrNull()
+            when (action) {
+                is KeyAction.Symbol -> SpokenMath.text(listOf(MathNode.Symbol(action.text)), resources)
+                is KeyAction.Literal -> SpokenMath.text(listOf(MathNode.Symbol(action.text)), resources)
+                is KeyAction.Function -> SpokenMath.functionWord(action.name, resources)
+                else -> spec.id
             }
         }
     }

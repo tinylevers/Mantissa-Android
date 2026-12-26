@@ -74,6 +74,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -130,6 +131,7 @@ fun CalculatorScreen(
 ) {
     val palette = LocalMantissaPalette.current
     val density = LocalDensity.current
+    val resources = LocalResources.current
     val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val uiState by model.uiState.collectAsState()
 
@@ -411,7 +413,7 @@ fun CalculatorScreen(
                         model = graph,
                         onModelChange = { updated -> model.updateGraph { updated } },
                         isFullscreen = true,
-                        spokenSummary = GraphAccessibility.spokenSummary(graph, locale),
+                        spokenSummary = GraphAccessibility.spokenSummary(graph, resources),
                         onCloseFullscreen = { showsFullGraph = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -736,7 +738,7 @@ private fun WorkspaceArea(
                 GraphView(
                     model = graph,
                     onModelChange = onUpdateGraph,
-                    spokenSummary = GraphAccessibility.spokenSummary(graph, locale),
+                    spokenSummary = GraphAccessibility.spokenSummary(graph, LocalResources.current),
                     onExpand = onExpandGraph,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -802,7 +804,7 @@ private fun WorkspaceArea(
                             GraphView(
                                 model = graph,
                                 onModelChange = onUpdateGraph,
-                                spokenSummary = GraphAccessibility.spokenSummary(graph, locale),
+                                spokenSummary = GraphAccessibility.spokenSummary(graph, LocalResources.current),
                                 onExpand = onExpandGraph,
                                 modifier = Modifier
                                     .weight(1f)
@@ -838,7 +840,7 @@ private fun WorkspaceArea(
                             GraphView(
                                 model = graph,
                                 onModelChange = onUpdateGraph,
-                                spokenSummary = GraphAccessibility.spokenSummary(graph, locale),
+                                spokenSummary = GraphAccessibility.spokenSummary(graph, LocalResources.current),
                                 onExpand = onExpandGraph,
                                 modifier = Modifier
                                     .weight(1f)
@@ -887,6 +889,7 @@ private fun InputArea(
     onCopyInput: () -> Unit,
 ) {
     val palette = LocalMantissaPalette.current
+    val resources = LocalResources.current
     val pasteLabel = stringResource(R.string.action_paste)
     val copyLabel = stringResource(R.string.action_copy)
     val clearLabel = stringResource(R.string.action_clear)
@@ -918,8 +921,8 @@ private fun InputArea(
                         lineScroll.scrollTo(lineScroll.maxValue)
                     }
                 }
-                val spokenLine = remember(lineNodes, locale, isEmpty) {
-                    if (isEmpty && index == 0) placeholder else SpokenMath.text(lineNodes, locale)
+                val spokenLine = remember(lineNodes, locale, isEmpty, resources) {
+                    if (isEmpty && index == 0) placeholder else SpokenMath.text(lineNodes, resources)
                 }
                 Box(
                     modifier = Modifier
@@ -1122,6 +1125,7 @@ private fun AnswerCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalMantissaPalette.current
+    val resources = LocalResources.current
     val shape = RoundedCornerShape(18.dp)
     val decimalNodes = answer.decimal
 
@@ -1156,13 +1160,13 @@ private fun AnswerCard(
                         nodes = primaryNodes,
                         fontSize = (32f * contentScale).sp,
                         color = palette.primaryText,
-                        spokenDescription = SpokenMath.text(primaryNodes, locale),
+                        spokenDescription = SpokenMath.text(primaryNodes, resources),
                     )
                 }
             }
 
             // Secondary exact/decimal row acts as exact <-> decimal toggle
-            val toggleDescription = SpokenMath.text(secondaryNodes, locale)
+            val toggleDescription = SpokenMath.text(secondaryNodes, resources)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1206,7 +1210,7 @@ private fun AnswerCard(
                         nodes = answer.exact,
                         fontSize = (32f * contentScale).sp,
                         color = palette.primaryText,
-                        spokenDescription = SpokenMath.text(answer.exact, locale),
+                        spokenDescription = SpokenMath.text(answer.exact, resources),
                     )
                 }
             }
@@ -1225,7 +1229,7 @@ private fun AnswerCard(
                             nodes = answer.decimal,
                             fontSize = (24f * contentScale).sp,
                             color = palette.primaryText,
-                            spokenDescription = SpokenMath.text(answer.decimal, locale),
+                            spokenDescription = SpokenMath.text(answer.decimal, resources),
                         )
                     }
                 }
@@ -1261,7 +1265,7 @@ private fun AnswerCard(
                         nodes = form.nodes,
                         fontSize = (24f * contentScale).sp,
                         color = palette.primaryText,
-                        spokenDescription = SpokenMath.text(form.nodes, locale),
+                        spokenDescription = SpokenMath.text(form.nodes, resources),
                     )
                 }
             }
@@ -1287,6 +1291,7 @@ private fun SolutionsCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalMantissaPalette.current
+    val resources = LocalResources.current
     val shape = RoundedCornerShape(18.dp)
 
     val reportCaptionStrings = mapOf(
@@ -1476,7 +1481,7 @@ private fun SolutionsCard(
                             nodes = notation,
                             fontSize = (22f * contentScale).sp,
                             color = palette.supportingText,
-                            spokenDescription = SpokenMath.text(notation, locale),
+                            spokenDescription = SpokenMath.text(notation, resources),
                         )
                     }
                 }
@@ -1488,7 +1493,7 @@ private fun SolutionsCard(
                             nodes = heading,
                             fontSize = (22f * contentScale).sp,
                             color = palette.supportingText,
-                            spokenDescription = SpokenMath.text(heading, locale),
+                            spokenDescription = SpokenMath.text(heading, resources),
                         )
                     }
                 }
@@ -1517,7 +1522,7 @@ private fun SolutionsCard(
                                         nodes = line.exact,
                                         fontSize = (24f * contentScale).sp,
                                         color = palette.primaryText,
-                                        spokenDescription = SpokenMath.text(line.exact, locale),
+                                        spokenDescription = SpokenMath.text(line.exact, resources),
                                     )
                                 }
                                 line.decimal?.let { decimal ->
@@ -1537,7 +1542,7 @@ private fun SolutionsCard(
                                                 nodes = decimal,
                                                 fontSize = (17f * contentScale).sp,
                                                 color = palette.supportingText,
-                                                spokenDescription = SpokenMath.text(decimal, locale),
+                                                spokenDescription = SpokenMath.text(decimal, resources),
                                             )
                                         }
                                     }
@@ -1567,6 +1572,7 @@ private fun SolutionLineView(
     locale: Locale,
 ) {
     val palette = LocalMantissaPalette.current
+    val resources = LocalResources.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (captionTitle != null) {
             Text(
@@ -1580,7 +1586,7 @@ private fun SolutionLineView(
                 nodes = line.exact,
                 fontSize = (28f * contentScale).sp,
                 color = palette.primaryText,
-                spokenDescription = SpokenMath.text(line.exact, locale),
+                spokenDescription = SpokenMath.text(line.exact, resources),
             )
         }
         line.decimal?.let { decimal ->
@@ -1600,7 +1606,7 @@ private fun SolutionLineView(
                         nodes = decimal,
                         fontSize = (21f * contentScale).sp,
                         color = palette.supportingText,
-                        spokenDescription = SpokenMath.text(decimal, locale),
+                        spokenDescription = SpokenMath.text(decimal, resources),
                     )
                 }
             }

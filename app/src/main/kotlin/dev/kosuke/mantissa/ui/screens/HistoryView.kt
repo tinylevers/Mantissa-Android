@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -1134,7 +1135,8 @@ private fun HistoryRow(
     onEdit: () -> Unit,
 ) {
     val palette = LocalMantissaPalette.current
-    val spoken = remember(entry, locale, listName) { SpokenMath.text(entry, locale, listName) }
+    val resources = LocalResources.current
+    val spoken = remember(entry, locale, listName, resources) { SpokenMath.text(entry, resources, listName) }
     val effectivelySaved = entry.isSaved || entry.listId != null
     val starLabel = stringResource(if (effectivelySaved) R.string.history_unsave else R.string.history_save)
     val editLabel = stringResource(R.string.history_edit)
