@@ -286,6 +286,11 @@ fun SettingsView(
                             fontSize = 14.sp,
                         )
                         Text(
+                            text = stringResource(R.string.settings_copyright),
+                            color = palette.supportingText,
+                            fontSize = 13.sp,
+                        )
+                        Text(
                             text = stringResource(R.string.settings_offline_note),
                             color = palette.supportingText,
                             fontSize = 13.sp,
@@ -301,6 +306,11 @@ fun SettingsView(
                     NavigationActionRow(
                         title = stringResource(R.string.settings_third_party),
                         onClick = { showsThirdParty = true },
+                    )
+                    HorizontalDivider(color = palette.divider)
+                    ExternalLinkRow(
+                        title = stringResource(R.string.settings_source_code),
+                        onClick = { openExternalUrl(context, AppLinks.SOURCE) },
                     )
                     HorizontalDivider(color = palette.divider)
                     ExternalLinkRow(

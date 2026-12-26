@@ -83,9 +83,10 @@ class HistoryAndSettingsTests {
         assertEquals(HistoryGrouping.Kind, HistoryGrouping.fromStorageKey("kind"))
         assertEquals(HistoryGrouping.Day, HistoryGrouping.fromStorageKey("unknown"))
 
-        for (url in listOf(AppLinks.SOURCE, AppLinks.LICENSE_TEXT, AppLinks.PRIVACY_POLICY, AppLinks.SUPPORT)) {
-            assertTrue(url.startsWith("https://"), url)
-        }
+        assertEquals("https://github.com/tinylevers/Mantissa-Android", AppLinks.SOURCE)
+        assertEquals("https://github.com/tinylevers/Mantissa-Android/blob/main/PRIVACY.md", AppLinks.PRIVACY_POLICY)
+        assertEquals("https://github.com/tinylevers/Mantissa-Android/issues", AppLinks.SUPPORT)
+        assertTrue(AppLinks.LICENSE_TEXT.startsWith("https://"))
 
         storage.decimalDigits = 1
         assertEquals(SettingsStorage.MIN_DIGITS, storage.decimalDigits)

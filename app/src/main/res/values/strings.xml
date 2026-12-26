@@ -216,9 +216,11 @@
     <string name="settings_language_japanese">日本語</string>
     <string name="settings_about_section">About</string>
     <string name="settings_version">Version %1$s</string>
+    <string name="settings_copyright">Copyright (c) 2026 Kosuke Satake</string>
     <string name="settings_offline_note">Works completely offline. No ads, no accounts, no network access.</string>
     <string name="settings_licence">Licence (GPL-3.0)</string>
     <string name="settings_third_party">Third-party licences</string>
+    <string name="settings_source_code">Source code</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_support">Support</string>
     <string name="licence_title">GNU General Public License v3.0</string>
