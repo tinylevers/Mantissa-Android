@@ -5,6 +5,7 @@ import dev.kosuke.mantissa.R
 import dev.kosuke.mantissa.core.PlotPoint
 import dev.kosuke.mantissa.ui.graph.GraphModel
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Spoken graph summaries for TalkBack using localized string resources, describing curve/relation
@@ -71,6 +72,8 @@ object GraphAccessibility {
     /** Formats like C/Swift `%.4g` with trailing fractional zeros trimmed and `-0` normalized to `0`. */
     private fun formatNumber(value: Double): String {
         if (!value.isFinite()) return value.toString()
+        // A root found numerically may be a hair off zero; the marker label on screen says 0 too.
+        if (abs(value) < 1e-12) return "0"
         val raw = String.format(Locale.US, "%.4g", value)
         val expIndex = raw.indexOf('e').takeIf { it >= 0 } ?: raw.indexOf('E')
         val formatted = if (expIndex >= 0) {

@@ -42,6 +42,16 @@ class GraphAccessibilityAndWindowTests {
     }
 
     @Test
+    fun aRootThatIsAHairOffZeroIsSpokenAsZero() {
+        val summary = GraphAccessibility.spokenSummary(
+            graph("1/(x-1)+1/(x+1)"),
+            XmlSpeechResources(Locale.ENGLISH),
+        )
+        assertTrue(summary.contains("(0, 0)"), summary)
+        assertFalse(summary.contains("e-"), summary)
+    }
+
+    @Test
     fun windowMetricsBreakpointsAndLargeTextFallback() {
         val phone = WindowMetrics(widthDp = 412f, heightDp = 915f)
         assertEquals(WindowClass.Compact, phone.kind)
