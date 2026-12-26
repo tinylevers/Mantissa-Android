@@ -713,7 +713,7 @@ private data class ThirdPartyComponent(
     val licence: String,
 )
 
-private const val FALLBACK_APP_VERSION = "1.2.0"
+private const val FALLBACK_APP_VERSION = "1.2.1"
 
 private val THIRD_PARTY_COMPONENTS = listOf(
     ThirdPartyComponent(
