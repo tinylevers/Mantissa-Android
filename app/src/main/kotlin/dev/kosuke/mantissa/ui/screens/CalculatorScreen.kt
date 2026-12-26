@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,6 +103,7 @@ import dev.kosuke.mantissa.model.AppModel
 import dev.kosuke.mantissa.model.CalculatorUiState
 import dev.kosuke.mantissa.model.KeyAction
 import dev.kosuke.mantissa.model.KeyboardMode
+import dev.kosuke.mantissa.model.OutcomeWords
 import dev.kosuke.mantissa.model.ReportCaption
 import dev.kosuke.mantissa.model.SolutionsDisplay
 import dev.kosuke.mantissa.ui.WindowClass
@@ -115,6 +117,35 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** The solution words in the language on screen. */
+@Composable
+private fun outcomeWords(): OutcomeWords = OutcomeWords(
+    noSolution = stringResource(R.string.outcome_no_solution),
+    everyNumber = stringResource(R.string.outcome_every_number),
+    trueText = stringResource(R.string.outcome_true),
+    falseText = stringResource(R.string.outcome_false),
+    captions = mapOf(
+        ReportCaption.Count to stringResource(R.string.report_count),
+        ReportCaption.Mean to stringResource(R.string.report_mean),
+        ReportCaption.Total to stringResource(R.string.report_total),
+        ReportCaption.SumOfSquares to stringResource(R.string.report_sum_of_squares),
+        ReportCaption.SampleDeviation to stringResource(R.string.report_sample_deviation),
+        ReportCaption.PopulationDeviation to stringResource(R.string.report_population_deviation),
+        ReportCaption.Minimum to stringResource(R.string.report_minimum),
+        ReportCaption.FirstQuartile to stringResource(R.string.report_first_quartile),
+        ReportCaption.Median to stringResource(R.string.report_median),
+        ReportCaption.ThirdQuartile to stringResource(R.string.report_third_quartile),
+        ReportCaption.Maximum to stringResource(R.string.report_maximum),
+        ReportCaption.Mode to stringResource(R.string.report_mode),
+        ReportCaption.Line to stringResource(R.string.report_line),
+        ReportCaption.Curve to stringResource(R.string.report_curve),
+        ReportCaption.Slope to stringResource(R.string.report_slope),
+        ReportCaption.Intercept to stringResource(R.string.report_intercept),
+        ReportCaption.Correlation to stringResource(R.string.report_correlation),
+        ReportCaption.Determination to stringResource(R.string.report_determination),
+    ),
+)
 
 /**
  * Primary calculator screen with top bar (`RAD`/`DEG`, always-visible keyboard mode chip menu,
@@ -134,6 +165,9 @@ fun CalculatorScreen(
     val resources = LocalResources.current
     val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val uiState by model.uiState.collectAsState()
+
+    val words = outcomeWords()
+    SideEffect { model.outcomeWords = words }
 
     var showsHistory by rememberSaveable { mutableStateOf(false) }
     var showsSettings by rememberSaveable { mutableStateOf(false) }
@@ -1294,52 +1328,13 @@ private fun SolutionsCard(
     val resources = LocalResources.current
     val shape = RoundedCornerShape(18.dp)
 
-    val reportCaptionStrings = mapOf(
-        ReportCaption.Count to stringResource(R.string.report_count),
-        ReportCaption.Mean to stringResource(R.string.report_mean),
-        ReportCaption.Total to stringResource(R.string.report_total),
-        ReportCaption.SumOfSquares to stringResource(R.string.report_sum_of_squares),
-        ReportCaption.SampleDeviation to stringResource(R.string.report_sample_deviation),
-        ReportCaption.PopulationDeviation to stringResource(R.string.report_population_deviation),
-        ReportCaption.Minimum to stringResource(R.string.report_minimum),
-        ReportCaption.FirstQuartile to stringResource(R.string.report_first_quartile),
-        ReportCaption.Median to stringResource(R.string.report_median),
-        ReportCaption.ThirdQuartile to stringResource(R.string.report_third_quartile),
-        ReportCaption.Maximum to stringResource(R.string.report_maximum),
-        ReportCaption.Mode to stringResource(R.string.report_mode),
-        ReportCaption.Line to stringResource(R.string.report_line),
-        ReportCaption.Curve to stringResource(R.string.report_curve),
-        ReportCaption.Slope to stringResource(R.string.report_slope),
-        ReportCaption.Intercept to stringResource(R.string.report_intercept),
-        ReportCaption.Correlation to stringResource(R.string.report_correlation),
-        ReportCaption.Determination to stringResource(R.string.report_determination),
-    )
-
-    fun resolveCaption(caption: ReportCaption): String =
-        reportCaptionStrings[caption] ?: caption.defaultEnglishTitle()
-
-    val noSolutionText = stringResource(R.string.outcome_no_solution)
-    val everyNumberText = stringResource(R.string.outcome_every_number)
-    val trueText = stringResource(R.string.outcome_true)
-    val falseText = stringResource(R.string.outcome_false)
-
-    val copyText = remember(
-        solutions,
-        reportCaptionStrings,
-        noSolutionText,
-        everyNumberText,
-        trueText,
-        falseText,
-    ) {
-        solutions.reportText(::resolveCaption)
-            ?: solutions.summary(
-                noSolutionText = noSolutionText,
-                everyNumberText = everyNumberText,
-                trueText = trueText,
-                falseText = falseText,
-                captionText = ::resolveCaption,
-            ).plainText
-    }
+    val words = outcomeWords()
+    val resolveCaption: (ReportCaption) -> String = words::caption
+    val noSolutionText = words.noSolution
+    val everyNumberText = words.everyNumber
+    val trueText = words.trueText
+    val falseText = words.falseText
+    val copyText = remember(solutions, words) { solutions.copyText(words) }
 
     Column(
         modifier = modifier
@@ -1398,7 +1393,7 @@ private fun SolutionsCard(
                 for (line in solutions.lines) {
                     SolutionLineView(
                         line = line,
-                        captionTitle = line.caption?.let(::resolveCaption),
+                        captionTitle = line.caption?.let(resolveCaption),
                         contentScale = contentScale,
                         locale = locale,
                     )
@@ -1420,7 +1415,7 @@ private fun SolutionsCard(
                 for (line in solutions.lines) {
                     SolutionLineView(
                         line = line,
-                        captionTitle = line.caption?.let(::resolveCaption),
+                        captionTitle = line.caption?.let(resolveCaption),
                         contentScale = contentScale,
                         locale = locale,
                     )
@@ -1437,7 +1432,7 @@ private fun SolutionsCard(
                 for (line in solutions.lines) {
                     SolutionLineView(
                         line = line,
-                        captionTitle = line.caption?.let(::resolveCaption),
+                        captionTitle = line.caption?.let(resolveCaption),
                         contentScale = contentScale,
                         locale = locale,
                     )
@@ -1452,7 +1447,7 @@ private fun SolutionsCard(
                 for (line in solutions.lines) {
                     SolutionLineView(
                         line = line,
-                        captionTitle = line.caption?.let(::resolveCaption),
+                        captionTitle = line.caption?.let(resolveCaption),
                         contentScale = contentScale,
                         locale = locale,
                     )
@@ -1470,7 +1465,7 @@ private fun SolutionsCard(
                 for (line in solutions.lines) {
                     SolutionLineView(
                         line = line,
-                        captionTitle = line.caption?.let(::resolveCaption),
+                        captionTitle = line.caption?.let(resolveCaption),
                         contentScale = contentScale,
                         locale = locale,
                     )
@@ -1499,7 +1494,7 @@ private fun SolutionsCard(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (line in solutions.lines) {
-                        val captionText = line.caption?.let(::resolveCaption).orEmpty()
+                        val captionText = line.caption?.let(resolveCaption).orEmpty()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1702,6 +1697,7 @@ private fun failureMessage(failure: AppModel.Failure): String = when (failure) {
     AppModel.Failure.NeedsMoreData -> stringResource(R.string.error_needs_more_data)
     AppModel.Failure.NoMode -> stringResource(R.string.error_no_mode)
     AppModel.Failure.NoSpread -> stringResource(R.string.error_no_spread)
+    AppModel.Failure.TooComplex -> stringResource(R.string.error_too_complex)
 }
 
 private fun handleHardwareKeyEvent(

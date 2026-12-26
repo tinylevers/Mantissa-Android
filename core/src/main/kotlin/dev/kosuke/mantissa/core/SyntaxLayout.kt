@@ -4,13 +4,20 @@ package dev.kosuke.mantissa.core
  * Converting parsed [Statement]/[Syntax] back into structured [MathNode] lines for pasting.
  */
 fun MathEditor.Companion.linesFromText(text: String): List<List<MathNode>>? {
-    val statement = try {
-        Parser.parse(text)
+    if (text.length > MAX_PASTE_LENGTH) return null
+    val lines = try {
+        SyntaxLayout.lines(Parser.parse(text))
     } catch (_: ParseException) {
         return null
+    } catch (_: StackOverflowError) {
+        // Both walks recurse once per term, so a clipboard full of operators can exhaust the thread's stack.
+        return null
     }
-    return SyntaxLayout.lines(statement)
+    return lines.takeUnless { pasted -> pasted.any { it.nestsDeeperThan(MAX_EDITOR_NESTING) } }
 }
+
+/** Longer clipboard text than this is not a problem someone typed, and the editor could not draw it. */
+private const val MAX_PASTE_LENGTH = 10_000
 
 fun MathEditor.insertNodes(nodes: List<MathNode>) {
     if (nodes.isEmpty()) return

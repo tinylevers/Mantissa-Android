@@ -61,6 +61,7 @@
     <string name="error_needs_more_data">データが不足しています．</string>
     <string name="error_no_mode">最頻値がありません．</string>
     <string name="error_no_spread">データのばらつきがありません．</string>
+    <string name="error_too_complex">式が長すぎるか，入れ子が深すぎます．</string>
 
     <!-- Statistics & Regression Report Labels -->
     <string name="report_count">データ数</string>
@@ -225,9 +226,9 @@
     <string name="settings_support">サポート</string>
     <string name="licence_title">GNU 一般公衆利用許諾書 v3.0</string>
     <string name="third_party_title">サードパーティライセンス</string>
-
     <string name="third_party_read_apache">Apache License 2.0 の本文を読む</string>
     <string name="apache_licence_title">Apache License 2.0</string>
+
     <!-- Graph & Graph Accessibility -->
     <string name="graph_label">グラフ</string>
     <string name="graph_action_zoom_in">拡大</string>

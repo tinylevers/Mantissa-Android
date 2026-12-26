@@ -23,6 +23,7 @@ import dev.kosuke.mantissa.ui.screens.CalculatorScreen
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
 import dev.kosuke.mantissa.ui.theme.MantissaTheme
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,7 @@ class MainActivity : AppCompatActivity() {
             reconcileLanguageFromAppLocales()
             applyIntentExtras(intent)
         } else if (viewModel.appModel.uiState.value.isEmpty) {
-            savedInstanceState.getString(STATE_EDITOR_JSON)?.let { saved ->
+            savedEditorState(savedInstanceState)?.let { saved ->
                 viewModel.appModel.restoreEditorStateJson(saved)
             }
         }
@@ -81,10 +82,32 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        viewModel.appModel.exportEditorStateJson()?.let { saved ->
+        editorStateFile().delete()
+        val saved = viewModel.appModel.exportEditorStateJson() ?: return
+        if (saved.length <= MAX_BUNDLED_STATE_LENGTH) {
             outState.putString(STATE_EDITOR_JSON, saved)
+            return
+        }
+        // A very long line, such as a huge factorial reused as input, does not fit in the Binder transaction.
+        try {
+            editorStateFile().writeText(saved)
+            outState.putBoolean(STATE_EDITOR_IN_FILE, true)
+        } catch (_: IOException) {
+            // Losing the line after process death is better than failing here.
         }
     }
+
+    private fun savedEditorState(state: Bundle): String? {
+        state.getString(STATE_EDITOR_JSON)?.let { return it }
+        if (!state.getBoolean(STATE_EDITOR_IN_FILE)) return null
+        return try {
+            editorStateFile().readText()
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun editorStateFile(): File = File(cacheDir, EDITOR_STATE_FILE)
 
     override fun onResume() {
         super.onResume()
@@ -165,6 +188,9 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_KEYBOARD_MODE = "keyboard_mode"
         const val EXTRA_ANGLE_UNIT = "angle_unit"
         const val STATE_EDITOR_JSON = "mantissa_editor_json"
+        const val STATE_EDITOR_IN_FILE = "mantissa_editor_in_file"
+        const val EDITOR_STATE_FILE = "editor-state.json"
+        const val MAX_BUNDLED_STATE_LENGTH = 100_000
         const val CLIPBOARD_LABEL = "Mantissa"
     }
 }

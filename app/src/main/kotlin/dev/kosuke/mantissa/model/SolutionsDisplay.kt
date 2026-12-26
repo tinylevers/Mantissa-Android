@@ -67,6 +67,17 @@ sealed class ReportCaption {
     }
 }
 
+/** The words written into history entries and copied answers, English until the screen supplies its own. */
+data class OutcomeWords(
+    val noSolution: String = "No solution",
+    val everyNumber: String = "Every number",
+    val trueText: String = "True",
+    val falseText: String = "False",
+    val captions: Map<ReportCaption, String> = emptyMap(),
+) {
+    fun caption(caption: ReportCaption): String = captions[caption] ?: caption.defaultEnglishTitle()
+}
+
 /**
  * Typeset display representation of solved equations, inequalities, systems, worksheets, and statistics reports.
  */
@@ -136,6 +147,17 @@ data class SolutionsDisplay(
         Kind.Everything -> textNodes(everyNumberText)
         is Kind.Truth -> textNodes(if (kind.value) trueText else falseText)
     }
+
+    fun summary(words: OutcomeWords): List<MathNode> = summary(
+        noSolutionText = words.noSolution,
+        everyNumberText = words.everyNumber,
+        trueText = words.trueText,
+        falseText = words.falseText,
+        captionText = words::caption,
+    )
+
+    /** What copying the whole card puts on the clipboard. */
+    fun copyText(words: OutcomeWords): String = reportText(words::caption) ?: summary(words).plainText
 
     companion object {
         private val SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉"

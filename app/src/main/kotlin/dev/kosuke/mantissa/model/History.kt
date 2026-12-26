@@ -469,15 +469,15 @@ class HistoryStore(
                 return
             }
 
+            // No size limit here: the limit is for imports. This file is the app's own and may be large.
             val rawBytes = try {
-                if (target.length() > HistoryFile.SIZE_LIMIT.toLong()) {
-                    setAside(target, FILE_UNREADABLE)
-                    return
-                }
                 target.readBytes()
             } catch (_: IOException) {
                 return
             } catch (_: SecurityException) {
+                return
+            } catch (_: OutOfMemoryError) {
+                setAside(target, FILE_UNREADABLE)
                 return
             }
 
@@ -485,18 +485,20 @@ class HistoryStore(
                 return
             }
 
-            val raw = try {
-                decodeUtf8Strict(rawBytes)
+            // Too large to decode in this process: keep the file under another name rather than fail to start.
+            val decoded = try {
+                val raw = decodeUtf8Strict(rawBytes)
+                if (raw.isBlank()) return
+                HistoryJson.decodeFile(raw)
             } catch (_: CharacterCodingException) {
+                setAside(target, FILE_UNREADABLE)
+                return
+            } catch (_: OutOfMemoryError) {
                 setAside(target, FILE_UNREADABLE)
                 return
             }
 
-            if (raw.isBlank()) {
-                return
-            }
-
-            when (val decoded = HistoryJson.decodeFile(raw)) {
+            when (decoded) {
                 is HistoryJson.FileDecodeResult.Current -> {
                     _entries.addAll(decoded.entries)
                     _lists.addAll(decoded.lists)

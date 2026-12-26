@@ -2135,11 +2135,15 @@ private fun formatShareEntries(
     }
 }
 
+/** Text is handed over in one Binder transaction, which fails well before a megabyte. */
+private const val MAX_SHARED_LENGTH = 100_000
+
 private fun sharePlainText(context: Context, text: String) {
     if (text.isEmpty()) return
+    val shared = if (text.length <= MAX_SHARED_LENGTH) text else text.take(MAX_SHARED_LENGTH) + "…"
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_TEXT, shared)
     }
     val chooser = Intent.createChooser(sendIntent, null)
     try {

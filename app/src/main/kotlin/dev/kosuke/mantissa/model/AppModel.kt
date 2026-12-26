@@ -13,6 +13,7 @@ import dev.kosuke.mantissa.core.MathCursor
 import dev.kosuke.mantissa.core.MathEditor
 import dev.kosuke.mantissa.core.MathError
 import dev.kosuke.mantissa.core.MathNode
+import dev.kosuke.mantissa.core.MAX_EDITOR_NESTING
 import dev.kosuke.mantissa.core.Matrix
 import dev.kosuke.mantissa.core.MatrixChange
 import dev.kosuke.mantissa.core.PlotContent
@@ -24,6 +25,7 @@ import dev.kosuke.mantissa.core.isGaussianInteger
 import dev.kosuke.mantissa.core.isInMatrix
 import dev.kosuke.mantissa.core.moveToNextCell
 import dev.kosuke.mantissa.core.moveToPreviousCell
+import dev.kosuke.mantissa.core.nestsDeeperThan
 import dev.kosuke.mantissa.core.parserText
 import dev.kosuke.mantissa.core.paste
 import dev.kosuke.mantissa.core.plainText
@@ -36,6 +38,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,7 +104,7 @@ class AppModel(
     val history: HistoryStore = HistoryStore(),
     private val storage: SettingsStorage = InMemorySettingsStorage(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val computeDispatcher: CoroutineDispatcher = deepStackDispatcher,
     private val incompleteDelayMs: Long = 700L,
     private val recordDelayMs: Long = 1200L,
 ) {
@@ -136,6 +139,7 @@ class AppModel(
         NeedsMoreData,
         NoMode,
         NoSpread,
+        TooComplex,
     }
 
     sealed class Outcome {
@@ -151,6 +155,10 @@ class AppModel(
         val decimal: String? = null,
         val canBeInput: Boolean = false,
     )
+
+    /** The screen sets this, so history entries and copied answers use the language on screen. */
+    @Volatile
+    var outcomeWords: OutcomeWords = OutcomeWords()
 
     private val stateLock = Any()
     private var _editor: MathEditor = MathEditor()
@@ -198,14 +206,14 @@ class AppModel(
             }
             is Outcome.SolutionsValue -> {
                 val solutions = current.solutions
-                Copyable(exact = solutions.reportText() ?: solutions.summary().plainText)
+                Copyable(exact = solutions.copyText(outcomeWords))
             }
             else -> null
         }
 
     fun press(action: KeyAction) {
         synchronized(stateLock) {
-            perform(action)
+            keepingNesting(rejected = Unit) { perform(action) }
         }
         refresh()
     }
@@ -214,7 +222,7 @@ class AppModel(
         if (actions.isEmpty()) return
         synchronized(stateLock) {
             for (action in actions) {
-                perform(action)
+                keepingNesting(rejected = Unit) { perform(action) }
             }
         }
         refresh()
@@ -254,7 +262,7 @@ class AppModel(
 
     fun paste(text: String): Boolean {
         val pasted = synchronized(stateLock) {
-            _editor.paste(text)
+            keepingNesting(rejected = false) { _editor.paste(text) }
         }
         if (pasted) {
             refresh()
@@ -395,12 +403,11 @@ class AppModel(
     }
 
     private fun syncHistorySnapshot() {
-        val entriesSnap = history.entries
-        val listsSnap = history.lists
+        // Read inside the update: it runs again if another thread changed the state in the meantime.
         _uiState.update {
             it.copy(
-                historyEntries = entriesSnap,
-                historyLists = listsSnap,
+                historyEntries = history.entries,
+                historyLists = history.lists,
             )
         }
     }
@@ -457,7 +464,7 @@ class AppModel(
                         }
                     }
                 }
-                _editor = fresh
+                _editor = if (fresh.isTooDeep()) MathEditor() else fresh
                 _solveFor = null
             }
             shouldRefresh = true
@@ -465,6 +472,17 @@ class AppModel(
         if (shouldRefresh) {
             refresh()
         }
+    }
+
+    private fun MathEditor.isTooDeep(): Boolean = lines.any { it.nestsDeeperThan(MAX_EDITOR_NESTING) }
+
+    /** Runs [change], undoing it when it nests structures past what the app can evaluate and draw. */
+    private inline fun <T> keepingNesting(rejected: T, change: () -> T): T {
+        val before = _editor.copy()
+        val result = change()
+        if (!_editor.isTooDeep()) return result
+        _editor = before
+        return rejected
     }
 
     private fun perform(action: KeyAction) {
@@ -574,7 +592,11 @@ class AppModel(
                         digits = snapshot.decimalDigits,
                         solveFor = snapshot.solveFor,
                     )
-                    val plotContent = calculator.plotContent(snapshot.text)
+                    val plotContent = try {
+                        calculator.plotContent(snapshot.text)
+                    } catch (_: StackOverflowError) {
+                        PlotContent()
+                    }
                     val prebuiltGraph = if (plotContent.isEmpty ||
                         snapshot.previousGraph?.content?.drawsSameAs(plotContent) == true
                     ) {
@@ -654,26 +676,12 @@ class AppModel(
         outcome: Outcome,
         hasGraph: Boolean,
     ) {
-        val exact: List<MathNode>
-        val decimal: List<MathNode>?
-        when (outcome) {
-            is Outcome.AnswerValue -> {
-                exact = outcome.answer.exact.ifEmpty {
-                    outcome.answer.forms.firstOrNull()?.nodes ?: emptyList()
-                }
-                decimal = outcome.answer.decimal
-            }
-            is Outcome.SolutionsValue -> {
-                exact = outcome.solutions.summary()
-                decimal = null
-            }
-            Outcome.Empty -> {
-                if (!hasGraph) return
-                exact = emptyList()
-                decimal = null
-            }
-            Outcome.Incomplete, is Outcome.FailureValue -> return
+        val records = when (outcome) {
+            is Outcome.AnswerValue, is Outcome.SolutionsValue -> true
+            Outcome.Empty -> hasGraph
+            Outcome.Incomplete, is Outcome.FailureValue -> false
         }
+        if (!records) return
 
         synchronized(stateLock) {
             if (evalGeneration != generation) return
@@ -681,8 +689,19 @@ class AppModel(
             recordingJob = scope.launch {
                 delay(recordDelayMs)
                 if (!isActive || !isCurrentGeneration(generation)) return@launch
-                history.record(lines = lines, exact = exact, decimal = decimal)
-                syncHistorySnapshot()
+                val exact = when (outcome) {
+                    is Outcome.AnswerValue -> outcome.answer.exact.ifEmpty {
+                        outcome.answer.forms.firstOrNull()?.nodes ?: emptyList()
+                    }
+                    is Outcome.SolutionsValue -> outcome.solutions.summary(outcomeWords)
+                    else -> emptyList()
+                }
+                val decimal = (outcome as? Outcome.AnswerValue)?.answer?.decimal
+                // Recording parses the line and rewrites the whole file, so it stays off the main thread.
+                withContext(NonCancellable + computeDispatcher) {
+                    history.record(lines = lines, exact = exact, decimal = decimal)
+                    syncHistorySnapshot()
+                }
             }
         }
     }
@@ -720,8 +739,19 @@ class AppModel(
             calculator: Calculator,
             digits: Int,
             solveFor: String? = null,
+        ): Outcome = try {
+            outcomeOf(text, calculator, digits.coerceAtLeast(1), solveFor)
+        } catch (_: StackOverflowError) {
+            // Longer than even the deep-stack threads can walk. The walks change no shared state.
+            Outcome.FailureValue(Failure.TooComplex)
+        }
+
+        private fun outcomeOf(
+            text: String,
+            calculator: Calculator,
+            precision: Int,
+            solveFor: String?,
         ): Outcome {
-            val precision = digits.coerceAtLeast(1)
             return try {
                 val evaluation: Evaluation = when (val computed = calculator.compute(text)) {
                     is Computation.MatrixValue -> return answerForMatrix(computed.matrix, text, precision)

@@ -61,6 +61,7 @@
     <string name="error_needs_more_data">Needs more data.</string>
     <string name="error_no_mode">No mode.</string>
     <string name="error_no_spread">Data has no spread.</string>
+    <string name="error_too_complex">This expression is too long or too deeply nested.</string>
 
     <!-- Statistics & Regression Report Labels -->
     <string name="report_count">Count</string>
@@ -225,9 +226,9 @@
     <string name="settings_support">Support</string>
     <string name="licence_title">GNU General Public License v3.0</string>
     <string name="third_party_title">Third-party licences</string>
-
     <string name="third_party_read_apache">Read the Apache License 2.0</string>
     <string name="apache_licence_title">Apache License 2.0</string>
+
     <!-- Graph & Graph Accessibility -->
     <string name="graph_label">Graph</string>
     <string name="graph_action_zoom_in">Zoom in</string>
