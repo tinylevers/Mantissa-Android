@@ -122,6 +122,49 @@ val List<MathNode>.plainText: String
         return text.trim(' ')
     }
 
+/**
+ * The formula as it is put on the clipboard: written as a person writes it ([plainText]) when that is read back as the same
+ * formula, here and by the iOS app, and as the calculator reads it ([parserText]) when it is not: `(2/3)^2` written
+ * `2/3^2` would be pasted as another number. A logarithm with a base is written `log(8, 2)`, since `log₂(8)` is not read.
+ */
+val List<MathNode>.clipboardText: String
+    get() {
+        val readable = map(::withTypedLogarithms).plainText
+        val typed = parserText
+        val meant = statement(typed) ?: return readable
+        // Pasting reads `3e+6` as a power of ten, so the calculator's own writing of 3·e + 6 is not always a way out.
+        return when (meant) {
+            statement(withPowersOfTen(readable)) -> readable
+            statement(withPowersOfTen(typed)) -> typed
+            else -> readable
+        }
+    }
+
+private fun statement(text: String): Statement? = try {
+    Parser.parse(text)
+} catch (_: ParseException) {
+    null
+} catch (_: StackOverflowError) {
+    null
+}
+
+private fun withTypedLogarithms(node: MathNode): MathNode {
+    fun all(nodes: List<MathNode>) = nodes.map(::withTypedLogarithms)
+    return when (node) {
+        is MathNode.Symbol -> node
+        is MathNode.Fraction -> MathNode.Fraction(all(node.numerator), all(node.denominator))
+        is MathNode.Radical -> MathNode.Radical(node.index?.let(::all), all(node.radicand))
+        is MathNode.Superscript -> MathNode.Superscript(all(node.content))
+        is MathNode.Group -> MathNode.Group(all(node.content))
+        is MathNode.Function -> MathNode.Function(node.name, all(node.argument))
+        is MathNode.Absolute -> MathNode.Absolute(all(node.content))
+        is MathNode.Logarithm ->
+            MathNode.Function("log", all(node.argument) + MathNode.Symbol(",") + all(node.base))
+        is MathNode.Calculus -> MathNode.Calculus(node.kind, node.slots.map(::all))
+        is MathNode.Matrix -> MathNode.Matrix(node.rows, node.columns, node.cells.map(::all))
+    }
+}
+
 val MathNode.plainText: String
     get() {
         fun bracketed(nodes: List<MathNode>, strict: Boolean = true): String {
@@ -154,7 +197,11 @@ val MathNode.plainText: String
                 }
                 "log$written(${argument.plainText})"
             }
-            is MathNode.Calculus -> "${kind.functionName}(${slots.joinToString(", ") { it.plainText }})"
+            // An integral without limits is written `int(x^2, x)`: with the two empty places it could not be pasted back.
+            is MathNode.Calculus -> {
+                val written = if (kind == CalculusKind.Integral && slots[2].isEmpty() && slots[3].isEmpty()) slots.take(2) else slots
+                "${kind.functionName}(${written.joinToString(", ") { it.plainText }})"
+            }
             is MathNode.Matrix -> {
                 val lines = (0 until rows).map { row ->
                     "[" + (0 until columns).joinToString(", ") { col -> cells[row * columns + col].plainText } + "]"

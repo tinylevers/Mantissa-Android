@@ -28,6 +28,7 @@ import dev.kosuke.mantissa.core.moveToPreviousCell
 import dev.kosuke.mantissa.core.nestsDeeperThan
 import dev.kosuke.mantissa.core.parserText
 import dev.kosuke.mantissa.core.paste
+import dev.kosuke.mantissa.core.clipboardText
 import dev.kosuke.mantissa.core.plainText
 import dev.kosuke.mantissa.core.plotContent
 import dev.kosuke.mantissa.core.solve
@@ -187,9 +188,17 @@ class AppModel(
     val editor: MathEditor
         get() = synchronized(stateLock) { _editor.copy() }
 
+    /** Working out what to copy reads the formula twice over, and the screen asks each time it is drawn. */
+    private val clipboardTexts = object : LinkedHashMap<List<MathNode>, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<MathNode>, String>?): Boolean = size > 16
+    }
+
+    private fun clipboardText(nodes: List<MathNode>): String =
+        synchronized(clipboardTexts) { clipboardTexts.getOrPut(nodes) { nodes.clipboardText } }
+
     val inputText: String
         get() = synchronized(stateLock) {
-            _editor.lines.map { it.plainText }.filter { it.isNotEmpty() }.joinToString("\n")
+            _editor.lines.map(::clipboardText).filter { it.isNotEmpty() }.joinToString("\n")
         }
 
     val copyable: Copyable?
@@ -199,7 +208,7 @@ class AppModel(
                     current.answer.forms.firstOrNull()?.nodes ?: emptyList()
                 }
                 Copyable(
-                    exact = if (nodes.isEmpty()) inputText else nodes.plainText,
+                    exact = if (nodes.isEmpty()) inputText else clipboardText(nodes),
                     decimal = current.answer.decimal?.plainText,
                     canBeInput = nodes.isNotEmpty(),
                 )

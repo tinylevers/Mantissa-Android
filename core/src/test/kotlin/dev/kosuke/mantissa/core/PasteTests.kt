@@ -177,4 +177,37 @@ class PasteTests {
             assertTrue(failures.isEmpty(), "${failures.size} failures; first: ${failures.take(4)}")
         }
     }
+
+    /** What copying puts on the clipboard is read back as the same formula. */
+    @Test
+    fun copiedFormulasCanBePasted() {
+        val sources = listOf(
+            "int(x^2,x)", "int(√x)", "int(x^2,x,0,1)", "log(8,2)", "log(log(512,2),3)", "log(x+1,x)", "log(8,2.5)",
+            "int(log(x,2),x)", "diff(x^2,x)", "sum(k,k,1,9)", "lim(sin(x)/x,x,0)", "root(8,3)", "|x-1|=2",
+            "[[1,2],[3,4]]^-1", "5!+log(100)", "(2/3)^2", "a*sin(x)", "s*i*n", "e*x*p", "lim(1/x,x,0,1)",
+            "lim(1/x,x,0,-1)", "sum((1/2)^k,k,1,∞)", "3*e+6", "4*e^x+3*e+6*x",
+        )
+        for (source in sources) {
+            val typed = MathEditor.linesFromText(source)!!
+            val copied = typed.single().clipboardText
+            assertEquals(typed, MathEditor.linesFromText(copied), "$source copied as $copied")
+        }
+    }
+
+    /** The iOS app, and earlier versions of this one, copy these in forms that are read too. */
+    @Test
+    fun formsCopiedElsewhereAreRead() {
+        val cases = listOf(
+            "int(x^2, x, , )" to "int(x^2,x)",
+            "log₂(8)" to "log(8,2)",
+            "log₁₀(100) + log₂(log₃(9))" to "log(100,10)+log(log(9,3),2)",
+            "log_x(8)" to "log(8,x)",
+            "log_(x + 1)(8)" to "log(8,x+1)",
+            "lim(1/x, x, 0⁺)" to "lim(1/x,x,0,1)",
+            "lim(1/x, x, 0⁻)" to "lim(1/x,x,0,-1)",
+        )
+        for ((copied, typed) in cases) {
+            assertEquals(MathEditor.linesFromText(typed), MathEditor.linesFromText(copied), copied)
+        }
+    }
 }

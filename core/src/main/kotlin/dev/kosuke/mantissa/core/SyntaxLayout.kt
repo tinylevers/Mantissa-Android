@@ -6,7 +6,7 @@ package dev.kosuke.mantissa.core
 fun MathEditor.Companion.linesFromText(text: String): List<List<MathNode>>? {
     if (text.length > MAX_PASTE_LENGTH) return null
     val lines = try {
-        SyntaxLayout.lines(Parser.parse(withPowersOfTen(text)))
+        SyntaxLayout.lines(Parser.parse(withPowersOfTen(withoutCopiedForms(text))))
     } catch (_: ParseException) {
         return null
     } catch (_: StackOverflowError) {
@@ -16,11 +16,61 @@ fun MathEditor.Companion.linesFromText(text: String): List<List<MathNode>>? {
     return lines.takeUnless { pasted -> pasted.any { it.nestsDeeperThan(MAX_EDITOR_NESTING) } }
 }
 
+private val EMPTY_LIMITS = Regex(",\\s*,\\s*\\)")
+private val LIMIT_FROM_ABOVE = Regex("⁺\\s*\\)")
+private val LIMIT_FROM_BELOW = Regex("⁻\\s*\\)")
+private val LOG_WITH_BASE = Regex("log([₀-₉]+|_(?=[(A-Za-zπ0-9]))")
+
+/**
+ * The iOS app, and this one up to 1.2.4, copy some formulas in forms the parser does not read: an integral without limits
+ * as `int(x^2, x, , )`, a one-sided limit as `lim(1/x, x, 0⁺)` and a logarithm as `log₂(8)` or `log_x(8)`. They are turned
+ * into `int(x^2, x)`, `lim(1/x, x, 0, 1)` and `log(8, 2)`.
+ */
+private fun withoutCopiedForms(text: String): String {
+    var result = EMPTY_LIMITS.replace(text, ")")
+    result = LIMIT_FROM_ABOVE.replace(result, ", 1)")
+    result = LIMIT_FROM_BELOW.replace(result, ", -1)")
+    var searchEnd = result.length
+    // From the last one back, so that a logarithm inside another is rewritten before the one around it.
+    while (searchEnd > 0) {
+        val match = LOG_WITH_BASE.findAll(result).lastOrNull { it.range.first < searchEnd } ?: break
+        searchEnd = match.range.first
+        val written = match.groupValues[1]
+        var index = match.range.last + 1
+        val base = if (written == "_") {
+            if (result.getOrNull(index) == '(') {
+                val close = closingBracket(result, index) ?: continue
+                result.substring(index + 1, close).also { index = close + 1 }
+            } else {
+                val start = index
+                while (index < result.length && (result[index].isLetterOrDigit() || result[index] == '.')) index += 1
+                result.substring(start, index)
+            }
+        } else {
+            written.map { '0' + (it - '₀') }.joinToString("")
+        }
+        if (result.getOrNull(index) != '(') continue
+        val close = closingBracket(result, index) ?: continue
+        result = result.substring(0, match.range.first) +
+            "log(" + result.substring(index + 1, close) + ", " + base + ")" + result.substring(close + 1)
+    }
+    return result
+}
+
+private fun closingBracket(text: String, opening: Int): Int? {
+    var depth = 0
+    for (index in opening until text.length) {
+        if (text[index] == '(') depth += 1
+        if (text[index] == ')' && --depth == 0) return index
+    }
+    return null
+}
+
 /**
  * Other programs write a power of ten as `3.2e5` or `1.5e-3`, which the parser would read as 3.2·e·5: an e with a number
  * written right up against it on both sides is turned into the `E` of the parser. `2e^x`, `2e - 3` and `2e` are left.
  */
-private fun withPowersOfTen(text: String): String {
+internal fun withPowersOfTen(text: String): String {
     val characters = text.toCharArray()
     fun isDigit(index: Int): Boolean = index in characters.indices && characters[index] in '0'..'9'
     for (index in characters.indices) {
