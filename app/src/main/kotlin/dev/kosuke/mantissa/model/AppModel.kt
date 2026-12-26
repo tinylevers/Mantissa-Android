@@ -740,7 +740,9 @@ class AppModel(
             digits: Int,
             solveFor: String? = null,
         ): Outcome = try {
-            outcomeOf(text, calculator, digits.coerceAtLeast(1), solveFor)
+            Typesetter.writingFor(calculator.settings.angleUnit) {
+                outcomeOf(text, calculator, digits.coerceAtLeast(1), solveFor)
+            }
         } catch (_: StackOverflowError) {
             // Longer than even the deep-stack threads can walk. The walks change no shared state.
             Outcome.FailureValue(Failure.TooComplex)
@@ -763,7 +765,11 @@ class AppModel(
                 }
 
                 var exact = Typesetter.nodes(evaluation.exact)
-                val saysWhatWasTyped = exact.parserText == text
+                // An answer that says what was typed (a lone number, `x²`) adds nothing, unless it has other forms to show.
+                // In degrees that includes an argument typed in radians (`sin(πx/2)`), which would otherwise come back as
+                // `sin(90x)`.
+                val saysWhatWasTyped = exact.parserText == text ||
+                    Typesetter.writingFor(AngleUnit.Radians) { Typesetter.nodes(evaluation.exact).parserText == text }
                 if (evaluation.isAntiderivative) {
                     exact = exact + listOf(MathNode.Symbol("+"), MathNode.Symbol("C"))
                 }

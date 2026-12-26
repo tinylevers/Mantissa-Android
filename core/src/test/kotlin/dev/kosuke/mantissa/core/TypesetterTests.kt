@@ -308,3 +308,39 @@ class TypesetterTests {
         assertEquals(listOf("a^3 + 3a^2·b + 3ab^2 + b^3"), expanded)
     }
 }
+
+/** Port of the iOS suite "Answers in degrees". */
+class DegreeTypesettingTests {
+    private val settings = CalculatorSettings(angleUnit = AngleUnit.Degrees)
+
+    private fun build(text: String): Expr = Calculator(settings).evaluate(text).exact
+
+    private fun written(expression: Expr, plain: Boolean): String = Typesetter.writingFor(AngleUnit.Degrees) {
+        val nodes = Typesetter.nodes(expression)
+        if (plain) nodes.plainText else nodes.parserText
+    }
+
+    @Test
+    fun trigonometryIsWrittenInDegreesAndReadsBack() {
+        val cases = listOf(
+            "sin(x)" to "sin(x)", "cos(2x)+1" to "cos(2x) + 1", "sin(x+90)" to "cos(x)", "sin(1)" to "sin(1)",
+            "asin(x)" to "asin(x)", "asin(1/3)" to "asin(1/3)", "2atan(x)+1" to "2atan(x) + 1",
+            "asin(x)*180/π" to "180asin(x)/π",
+        )
+        for ((input, expected) in cases) {
+            val built = build(input)
+            val text = written(built, plain = true)
+            assertEquals(expected, text, input)
+            assertEquals(built, build(text), "$text reads back differently")
+        }
+    }
+
+    @Test
+    fun aRadianAntiderivativeIsConverted() {
+        for (input in listOf("int(1/(1+x^2),x)", "int(1/√(1−x^2),x)", "diff(sin(x),x)")) {
+            val built = build(input)
+            val text = written(built, plain = false)
+            assertEquals(built, build(text), "$text reads back differently")
+        }
+    }
+}

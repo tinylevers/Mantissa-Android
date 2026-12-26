@@ -4,9 +4,31 @@ import kotlin.math.abs
 
 /**
  * Lays out exact [Expr], [Matrix], [BigDecimal], [ComplexDecimal], and [Factorization] answers as [MathNode] trees.
+ *
+ * `parserText` of what comes out reads back, through the parser and in the angle unit it was written for, as the expression
+ * it was made from.
  */
 object Typesetter {
-    fun nodes(expression: Expr): List<MathNode> = typeset(expression).nodes
+    private val unit: ThreadLocal<AngleUnit> = ThreadLocal.withInitial { AngleUnit.Radians }
+
+    /**
+     * Runs [body] with answers written for [angleUnit]. An [Expr] keeps every angle in radians; in degrees it is rewritten
+     * before it is laid out (see [writtenInDegrees]), so that what is shown reads back as the same thing in degrees.
+     */
+    fun <T> writingFor(angleUnit: AngleUnit, body: () -> T): T {
+        val previous = unit.get()!!
+        unit.set(angleUnit)
+        return try {
+            body()
+        } finally {
+            unit.set(previous)
+        }
+    }
+
+    private fun written(expression: Expr): Expr =
+        if (unit.get() == AngleUnit.Degrees) expression.writtenInDegrees() else expression
+
+    fun nodes(expression: Expr): List<MathNode> = typeset(written(expression)).nodes
 
     fun nodes(matrix: Matrix): List<MathNode> = listOf(
         MathNode.Matrix(
@@ -91,7 +113,7 @@ object Typesetter {
             for (factor in factors) {
                 val alone = factors.size == 1 && factor.power == 1 && (leading?.isOne != false) && !signed
                 val minimum = if (factor.power > 1) Level.ATOM else Level.FACTOR
-                val basePiece = typeset(factor.base)
+                val basePiece = typeset(written(factor.base))
                 nodes.addAll(if (alone) basePiece.nodes else basePiece.wrapped(minimum))
                 if (factor.power > 1) {
                     nodes.add(MathNode.Superscript(digits(BigInt(factor.power))))
