@@ -85,6 +85,8 @@ private class LineCountEntry(
 private class NodeSpotEntry(
     val coordinates: LayoutCoordinates,
     val token: Any,
+    /** How many digit nodes are drawn here as one text; 1 for a node of its own. */
+    val digits: Int,
 )
 
 private class EmptySlotEntry(
@@ -111,8 +113,8 @@ private class CaretSpotRegistry {
         }
     }
 
-    fun recordNode(key: NodeKey, coordinates: LayoutCoordinates, token: Any) {
-        nodeCoordinates[key] = NodeSpotEntry(coordinates = coordinates, token = token)
+    fun recordNode(key: NodeKey, coordinates: LayoutCoordinates, token: Any, digits: Int = 1) {
+        nodeCoordinates[key] = NodeSpotEntry(coordinates = coordinates, token = token, digits = digits)
     }
 
     fun removeNode(key: NodeKey, token: Any) {
@@ -163,6 +165,20 @@ private class CaretSpotRegistry {
         for ((key, entry) in nodeCoordinates) {
             val count = lineCounts[key.address]?.count ?: continue
             if (key.index !in 0 until count) continue
+            if (entry.digits > 1) {
+                // A group stands for many nodes, so its cursor stop is worked out from where the tap fell.
+                if (!entry.coordinates.isAttached) continue
+                val x = entry.coordinates.localPositionOf(root, tapOffset).x
+                val step = digitBoundary(x, entry.coordinates.size.width, entry.digits)
+                if (key.index + step <= count) {
+                    consider(
+                        MathCursor(line = key.address.line, path = key.address.path, offset = key.index + step),
+                        entry.coordinates,
+                        step.toFloat() / entry.digits,
+                    )
+                }
+                continue
+            }
             consider(
                 MathCursor(line = key.address.line, path = key.address.path, offset = key.index),
                 entry.coordinates,
@@ -257,20 +273,6 @@ private sealed class LineItem {
     data class Digits(val start: Int, val end: Int) : LineItem()
 }
 
-/**
- * Longest stretch of digits drawn as one text. A factorial has thousands of them, and one text each takes
- * seconds to lay out; only a line that cannot be edited may join them, since the cursor sits between nodes.
- */
-private const val MAX_DIGIT_RUN = 64
-
-private fun MathNode.isDigit(): Boolean = this is MathNode.Symbol && text.length == 1 && text[0] in '0'..'9'
-
-private fun digitRunEnd(nodes: List<MathNode>, start: Int): Int {
-    var end = start
-    while (end < nodes.size && end - start < MAX_DIGIT_RUN && nodes[end].isDigit()) end += 1
-    return end
-}
-
 @Composable
 private fun MathLine(
     nodes: List<MathNode>,
@@ -285,6 +287,11 @@ private fun MathLine(
 ) {
     val items = buildList {
         val cursorHere = cursor != null && cursor.path.isEmpty()
+        val groups = digitGroups(
+            nodes = nodes,
+            editable = address != null || cursor != null,
+            caret = if (cursorHere) cursor.offset else null,
+        )
         var index = 0
         while (index <= nodes.size) {
             if (cursorHere && cursor.offset == index) {
@@ -300,13 +307,11 @@ private fun MathLine(
                     index += 2
                     continue
                 }
-                if (address == null && cursor == null) {
-                    val end = digitRunEnd(nodes, index)
-                    if (end - index > 1) {
-                        add(LineItem.Digits(index, end))
-                        index = end
-                        continue
-                    }
+                val groupEnd = groups[index]
+                if (groupEnd != null) {
+                    add(LineItem.Digits(index, groupEnd))
+                    index = groupEnd
+                    continue
                 }
                 add(LineItem.Node(index))
             }
@@ -347,15 +352,29 @@ private fun MathLine(
                         PlaceholderBox(fontSize = fontSize, modifier = boxModifier)
                     }
                     is LineItem.Digits -> {
-                        SymbolView(
-                            text = buildString {
-                                for (i in item.start until item.end) append((nodes[i] as MathNode.Symbol).text)
-                            },
-                            fontSize = fontSize,
-                            textColor = textColor,
-                            isSign = false,
-                            hideSemantics = hideLeafSemantics,
-                        )
+                        val spotModifier = if (address != null && registry != null) {
+                            val key = NodeKey(address, item.start)
+                            val groupToken = remember(key) { Any() }
+                            DisposableEffect(key, groupToken) {
+                                onDispose { registry.removeNode(key, groupToken) }
+                            }
+                            Modifier.onGloballyPositioned { coords ->
+                                registry.recordNode(key, coords, groupToken, digits = item.end - item.start)
+                            }
+                        } else {
+                            Modifier
+                        }
+                        PreserveAxisBox(modifier = spotModifier) {
+                            SymbolView(
+                                text = buildString {
+                                    for (i in item.start until item.end) append((nodes[i] as MathNode.Symbol).text)
+                                },
+                                fontSize = fontSize,
+                                textColor = textColor,
+                                isSign = false,
+                                hideSemantics = hideLeafSemantics,
+                            )
+                        }
                     }
                     is LineItem.Node -> {
                         NodeWithSpots(
