@@ -1137,8 +1137,7 @@ private fun HistoryRow(
     val palette = LocalMantissaPalette.current
     val resources = LocalResources.current
     val spoken = remember(entry, locale, listName, resources) { SpokenMath.text(entry, resources, listName) }
-    val effectivelySaved = entry.isSaved || entry.listId != null
-    val starLabel = stringResource(if (effectivelySaved) R.string.history_unsave else R.string.history_save)
+    val starLabel = stringResource(if (entry.isSaved) R.string.history_unsave else R.string.history_save)
     val editLabel = stringResource(R.string.history_edit)
     val shape = RoundedCornerShape(14.dp)
 
@@ -1258,15 +1257,14 @@ private fun HistoryRow(
 
         IconButton(
             onClick = onToggleSaved,
-            enabled = entry.listId == null,
             modifier = Modifier
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics { contentDescription = starLabel },
         ) {
             Canvas(modifier = Modifier.size(20.dp)) {
                 drawStarIcon(
-                    filled = effectivelySaved,
-                    color = if (effectivelySaved) palette.starColor else palette.supportingText,
+                    filled = entry.isSaved,
+                    color = if (entry.isSaved) palette.starColor else palette.supportingText,
                 )
             }
         }
@@ -1492,7 +1490,6 @@ private fun HistoryEntryEditorDialog(
 
                         // Saved switch
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val effectivelySaved = entry.isSaved || entry.listId != null
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1501,7 +1498,7 @@ private fun HistoryEntryEditorDialog(
                                     .background(palette.answerCard)
                                     .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
                                     .toggleable(
-                                        value = effectivelySaved,
+                                        value = entry.isSaved,
                                         enabled = entry.listId == null,
                                         role = Role.Switch,
                                         onValueChange = { onToggleSaved() },
@@ -1516,7 +1513,7 @@ private fun HistoryEntryEditorDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Switch(
-                                    checked = effectivelySaved,
+                                    checked = entry.isSaved,
                                     onCheckedChange = null,
                                     enabled = entry.listId == null,
                                     colors = SwitchDefaults.colors(
@@ -2103,7 +2100,7 @@ private fun fallbackFilterEntries(
     val terms = HistorySearch.terms(filter.text)
     val listNames = lists.associate { it.id to it.name }
     return entries.filter { entry ->
-        if (filter.savedOnly && !(entry.isSaved || entry.listId != null)) return@filter false
+        if (filter.savedOnly && !entry.isSaved) return@filter false
         if (filter.kind != null && resolvedKind(entry) != filter.kind) return@filter false
         if (filter.listId != null && entry.listId != filter.listId) return@filter false
         if (terms.isEmpty()) return@filter true

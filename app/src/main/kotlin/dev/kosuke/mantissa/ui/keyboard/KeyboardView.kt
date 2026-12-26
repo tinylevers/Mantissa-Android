@@ -179,7 +179,7 @@ fun KeyboardView(
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                             )
                             MathKeyGrid(
-                                rows = KeyboardLayout.rows(leftPage),
+                                rows = KeyboardLayout.rows(leftPage, withNumberPad = false),
                                 rowHeight = keyRowHeight,
                                 containerLeftInWindow = containerLeftInWindow,
                                 containerWidthPx = containerWidthPx,

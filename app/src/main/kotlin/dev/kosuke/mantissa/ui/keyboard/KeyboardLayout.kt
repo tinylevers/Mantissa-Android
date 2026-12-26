@@ -92,9 +92,11 @@ object KeyboardLayout {
         )
     }
 
-    fun rows(page: KeyboardPage): List<List<KeySpec>> = buildRows(page, withNumberPad = true)
-
-    private fun buildRows(page: KeyboardPage, withNumberPad: Boolean): List<List<KeySpec>> = when (page) {
+    /**
+     * The keys of a page. A window with room shows the basic keys beside the other pages, so those pages then leave their
+     * number pad out (`withNumberPad = false`) and have the operations as keys of their own.
+     */
+    fun rows(page: KeyboardPage, withNumberPad: Boolean = true): List<List<KeySpec>> = when (page) {
         KeyboardPage.Basic -> listOf(
             listOf(
                 KeySpec(
