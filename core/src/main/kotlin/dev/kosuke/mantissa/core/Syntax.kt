@@ -240,6 +240,9 @@ sealed class ParseErrorReason {
     data object MissingClosingParenthesis : ParseErrorReason()
     data object MissingClosingBar : ParseErrorReason()
     data class WrongArgumentCount(val function: String, val expected: String) : ParseErrorReason()
+
+    /** Nested or chained further than the app can work through (see `Parser.MAXIMUM_NESTING`). */
+    data object TooDeep : ParseErrorReason()
 }
 
 data class ParseError(val reason: ParseErrorReason, val offset: Int)

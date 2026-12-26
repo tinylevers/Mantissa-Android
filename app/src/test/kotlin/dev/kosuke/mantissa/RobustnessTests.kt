@@ -42,7 +42,7 @@ class RobustnessTests {
     }
 
     @Test
-    fun anExpressionTooDeepToWalkIsAnErrorNotACrash() {
+    fun aChainTooLongToWalkIsRefusedNotACrash() {
         var outcome: Result<AppModel.Outcome>? = null
         val worker = Thread(null, {
             outcome = runCatching {
@@ -51,7 +51,7 @@ class RobustnessTests {
         }, "shallow", 256L * 1024)
         worker.start()
         worker.join()
-        assertEquals(AppModel.Outcome.FailureValue(AppModel.Failure.TooComplex), outcome!!.getOrThrow())
+        assertEquals(AppModel.Outcome.Incomplete, outcome!!.getOrThrow())
     }
 
     @Test

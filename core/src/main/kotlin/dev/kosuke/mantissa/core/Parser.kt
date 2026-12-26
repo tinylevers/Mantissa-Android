@@ -7,6 +7,15 @@ object Parser {
     const val MAX_MATRIX_ROWS: Int = 200
     const val MAX_MATRIX_COLUMNS: Int = 10
 
+    /**
+     * How deeply brackets, functions, roots, signs and exponents may sit inside one another, and how many operators one chain
+     * of sums, products or factorials may have. Reading and working out a formula recurse along both, and far enough beyond
+     * them the stack of a background thread runs out. No formula written by hand comes near either; a long list of data goes
+     * to a statistics function, whose arguments are not chained.
+     */
+    const val MAXIMUM_NESTING: Int = 48
+    const val MAXIMUM_CHAIN: Int = 1000
+
     fun parse(text: String): Statement {
         val tokens = Lexer.tokenize(text)
         if (tokens.isEmpty()) {
@@ -21,6 +30,7 @@ object Parser {
     ) {
         private var index = 0
         private var barDepth = 0
+        private var nesting = 0
 
         private val current: PositionedToken?
             get() = if (index < tokens.size) tokens[index] else null
@@ -73,7 +83,9 @@ object Parser {
 
         private fun parseExpression(): Syntax {
             var left = parseTerm()
+            var operators = 0
             while (true) {
+                limit(operators++, MAXIMUM_CHAIN)
                 left = when {
                     consume(Token.Plus) -> Syntax.Binary(BinaryOperator.Add, left, parseTerm())
                     consume(Token.Minus) -> Syntax.Binary(BinaryOperator.Subtract, left, parseTerm())
@@ -84,7 +96,9 @@ object Parser {
 
         private fun parseTerm(): Syntax {
             var left = parseUnary()
+            var operators = 0
             while (true) {
+                limit(operators++, MAXIMUM_CHAIN)
                 if (consume(Token.Star)) {
                     left = Syntax.Binary(BinaryOperator.Multiply, left, parseUnary())
                 } else if (consume(Token.Slash)) {
@@ -115,10 +129,25 @@ object Parser {
             else -> false
         }
 
-        private fun parseUnary(): Syntax = when {
-            consume(Token.Minus) -> Syntax.Negate(parseUnary())
-            consume(Token.Plus) -> parseUnary()
-            else -> parsePower()
+        /** One level further down the recursion, and back again when [body] is done. */
+        private inline fun <T> descending(body: () -> T): T {
+            limit(++nesting, MAXIMUM_NESTING)
+            try {
+                return body()
+            } finally {
+                nesting -= 1
+            }
+        }
+
+        private fun limit(count: Int, maximum: Int) {
+            if (count > maximum) throw ParseException(ParseError(ParseErrorReason.TooDeep, currentOffset))
+        }
+
+        private fun parseUnary(): Syntax {
+            val negative = consume(Token.Minus)
+            if (!negative && !consume(Token.Plus)) return parsePower()
+            val operand = descending { parseUnary() }
+            return if (negative) Syntax.Negate(operand) else operand
         }
 
         private fun parsePower(): Syntax {
@@ -127,15 +156,19 @@ object Parser {
             return Syntax.Binary(BinaryOperator.Power, base, parseExponent())
         }
 
-        private fun parseExponent(): Syntax = when {
-            consume(Token.Minus) -> Syntax.Negate(parseExponent())
-            consume(Token.Plus) -> parseExponent()
-            else -> parsePower()
+        private fun parseExponent(): Syntax = descending {
+            when {
+                consume(Token.Minus) -> Syntax.Negate(parseExponent())
+                consume(Token.Plus) -> parseExponent()
+                else -> parsePower()
+            }
         }
 
         private fun parsePostfix(): Syntax {
             var value = parsePrimary()
+            var operators = 0
             while (true) {
+                limit(operators++, MAXIMUM_CHAIN)
                 value = when {
                     consume(Token.Bang) -> Syntax.Postfix(PostfixOperator.Factorial, value)
                     consume(Token.Percent) -> Syntax.Postfix(PostfixOperator.Percent, value)
@@ -145,7 +178,9 @@ object Parser {
             }
         }
 
-        private fun parsePrimary(): Syntax {
+        private fun parsePrimary(): Syntax = descending { primary() }
+
+        private fun primary(): Syntax {
             val positioned = current ?: throw unexpected()
             return when (val token = positioned.token) {
                 is Token.Number -> {
@@ -249,8 +284,8 @@ object Parser {
         }
 
         private fun parseRadicalOperand(): Syntax {
-            if (consume(Token.Minus)) return Syntax.Negate(parseRadicalOperand())
-            return parsePostfix()
+            if (!consume(Token.Minus)) return parsePostfix()
+            return descending { Syntax.Negate(parseRadicalOperand()) }
         }
 
         private fun parseCall(function: FunctionName, offset: Int): Syntax {

@@ -47,6 +47,7 @@ class PasteTests {
             "2^-1" to "2^(−1)",
             "arcsin(x)" to "asin(x)",
             "1.5E3" to "1500",
+            "3.2e5" to "320000", "x+1e+3" to "x+1000", "2e-x" to "2e−x", "2e - 3" to "2e−3", "2e" to "2e",
         )
         for ((source, expected) in cases) {
             assertEquals(expected, text(source), source)

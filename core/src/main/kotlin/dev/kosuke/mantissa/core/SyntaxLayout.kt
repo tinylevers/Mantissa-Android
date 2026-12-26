@@ -6,7 +6,7 @@ package dev.kosuke.mantissa.core
 fun MathEditor.Companion.linesFromText(text: String): List<List<MathNode>>? {
     if (text.length > MAX_PASTE_LENGTH) return null
     val lines = try {
-        SyntaxLayout.lines(Parser.parse(text))
+        SyntaxLayout.lines(Parser.parse(withPowersOfTen(text)))
     } catch (_: ParseException) {
         return null
     } catch (_: StackOverflowError) {
@@ -16,27 +16,69 @@ fun MathEditor.Companion.linesFromText(text: String): List<List<MathNode>>? {
     return lines.takeUnless { pasted -> pasted.any { it.nestsDeeperThan(MAX_EDITOR_NESTING) } }
 }
 
+/**
+ * Other programs write a power of ten as `3.2e5` or `1.5e-3`, which the parser would read as 3.2·e·5: an e with a number
+ * written right up against it on both sides is turned into the `E` of the parser. `2e^x`, `2e - 3` and `2e` are left.
+ */
+private fun withPowersOfTen(text: String): String {
+    val characters = text.toCharArray()
+    fun isDigit(index: Int): Boolean = index in characters.indices && characters[index] in '0'..'9'
+    for (index in characters.indices) {
+        if (characters[index] != 'e') continue
+        // Before the e: a number, not the tail of a name such as `x1`.
+        var start = index
+        while (start > 0 && (isDigit(start - 1) || characters[start - 1] == '.')) start -= 1
+        if (start >= index || (start until index).none(::isDigit)) continue
+        if (start > 0 && characters[start - 1].isLetter()) continue
+        // After it: digits, with a sign or without, and nothing that goes on from them.
+        var end = index + 1
+        if (end in characters.indices && (characters[end] == '+' || characters[end] == '-')) end += 1
+        if (!isDigit(end)) continue
+        while (isDigit(end)) end += 1
+        if (end in characters.indices && (characters[end].isLetter() || characters[end] in ".^")) continue
+        characters[index] = 'E'
+    }
+    return String(characters)
+}
+
 /** Longer clipboard text than this is not a problem someone typed, and the editor could not draw it. */
 private const val MAX_PASTE_LENGTH = 10_000
 
-fun MathEditor.insertNodes(nodes: List<MathNode>) {
-    if (nodes.isEmpty()) return
+/**
+ * Puts nodes at the cursor and leaves the cursor after them. Returns false, and changes nothing, when they would nest
+ * structures too deeply there.
+ */
+fun MathEditor.insertNodes(nodes: List<MathNode>): Boolean {
+    if (nodes.isEmpty()) return true
     val copy = nodes.toList()
-    edit { sequence, offset ->
-        sequence.addAll(offset, copy)
-        (offset + copy.size) to Unit
+    return keepingDepth {
+        edit { sequence, offset ->
+            sequence.addAll(offset, copy)
+            (offset + copy.size) to Unit
+        }
     }
 }
 
+/**
+ * Pastes the formula [text] writes at the cursor. A system pastes its first equation there and the others on new lines after
+ * it. Returns false, and changes nothing, when the text is not a complete formula or is too deeply nested.
+ */
 fun MathEditor.paste(text: String): Boolean {
     val pasted = MathEditor.linesFromText(text) ?: return false
     val first = pasted.firstOrNull() ?: return false
-    insertNodes(first)
+    val linesBefore = lines
+    val cursorBefore = cursor
+    var fits = insertNodes(first)
     for (line in pasted.drop(1)) {
+        if (!fits) break
         newLine()
-        insertNodes(line)
+        fits = insertNodes(line)
     }
-    return true
+    if (!fits) {
+        lines = linesBefore
+        cursor = cursorBefore
+    }
+    return fits
 }
 
 internal object SyntaxLayout {

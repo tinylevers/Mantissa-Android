@@ -46,6 +46,93 @@ private fun MathEditor.positionsGoingLeft(): List<MathCursor> {
 
 /** Port of iOS `MathEditorTests.swift`. */
 class MathEditorTests {
+    @Test
+    fun theClosingKeyEndsParenthesesFromInsideWhatIsInThem() {
+        val power = MathEditor()
+        power.type("(x")
+        power.insertPower()
+        power.type("2)+1")
+        assertEquals("(x^(2))+1", power.text)
+        assertTrue(power.cursor.path.isEmpty())
+
+        val root = MathEditor()
+        root.insertFunction("sin")
+        root.insertRadical()
+        root.type("4)+1")
+        assertEquals("sin(√(4))+1", root.text)
+
+        val derivative = MathEditor()
+        derivative.insertCalculus(CalculusKind.Derivative)
+        derivative.type("x")
+        derivative.insertPower()
+        derivative.type("2)")
+        assertEquals(MathCursor(0, emptyList(), 1), derivative.cursor)
+
+        val nothingOpen = MathEditor()
+        nothingOpen.type("x")
+        nothingOpen.insertPower()
+        nothingOpen.type("2)1")
+        assertEquals("x^(21)", nothingOpen.text)
+
+        val base = MathEditor() // the base of a logarithm is not ended by the key
+        base.type("(")
+        base.insertLogarithm()
+        base.type("2)")
+        assertEquals(2, base.cursor.path.size)
+
+        val literal = MathEditor()
+        literal.insertLiteral("(")
+        literal.type("x")
+        literal.insertPower()
+        literal.type("2)+1")
+        assertEquals("(x^(2))+1", literal.text)
+    }
+
+    @Test
+    fun backspaceAfterEmptyBracketsGoesInsideFirst() {
+        val makers: List<Pair<String, (MathEditor) -> Unit>> = listOf(
+            "function" to { it.insertFunction("sin") },
+            "group" to { it.insertGroup() },
+            "absolute value" to { it.insertAbsolute() },
+            "logarithm" to { it.insertLogarithm() },
+            "derivative" to { it.insertCalculus(CalculusKind.Derivative) },
+        )
+        for ((name, make) in makers) {
+            val editor = MathEditor()
+            editor.type("2")
+            make(editor)
+            while (editor.cursor.path.isNotEmpty()) editor.moveRight()
+            editor.backspace()
+            assertEquals(2, editor.lines[0].size, "$name was removed")
+            assertTrue(editor.cursor.path.isNotEmpty(), name)
+            editor.backspace()
+            assertEquals(listOf(listOf<MathNode>(MathNode.Symbol("2"))), editor.lines, "$name is still there")
+        }
+    }
+
+    @Test
+    fun backspaceKeepsTheEndsOfAnIntegralWithAnEmptyIntegrand() {
+        val editor = MathEditor()
+        editor.insertCalculus(CalculusKind.Integral)
+        repeat(3) { editor.moveRight() }
+        editor.type("0")
+        editor.moveRight()
+        editor.type("5")
+        editor.moveRight()
+        assertEquals("int(,x,0,5)", editor.text)
+        editor.backspace()
+        editor.backspace()
+        assertEquals("int(,x,0,)", editor.text)
+        editor.moveRight()
+        editor.backspace()
+        editor.backspace()
+        assertEquals("int(,x)", editor.text)
+        editor.moveRight()
+        editor.moveRight()
+        editor.backspace()
+        assertTrue(editor.isEmpty)
+    }
+
     private fun evaluate(editor: MathEditor, unit: AngleUnit = AngleUnit.Radians): String =
         Calculator(CalculatorSettings(angleUnit = unit)).evaluate(editor.text).exact.toString()
 

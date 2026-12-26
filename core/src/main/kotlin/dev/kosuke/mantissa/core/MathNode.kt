@@ -117,10 +117,38 @@ sealed class MathNode {
         }
     }
 
+    /**
+     * True for a structure with nothing typed into it (an unfilled fraction, bare parentheses, …). A calculus operator is
+     * empty when its expression is and the variable and the ends are still as it started them (or were cleared), so that
+     * backspace removes it but never takes ends that have been filled in with it.
+     */
     val isEmptyStructure: Boolean
         get() = when (this) {
-            is Calculus -> slots.isEmpty() || slot(0).isEmpty()
+            is Calculus -> slots[0].isEmpty() &&
+                slots.zip(kind.initialSlots).all { (slot, initial) -> slot.isEmpty() || slot == initial }
             else -> slotCount > 0 && (0 until slotCount).all { slot(it).isEmpty() }
+        }
+
+    /**
+     * Whether the slot [slot] ends at a closing parenthesis or bar, which the key `)` steps out of. The argument of a
+     * logarithm does and its base does not; the expression of a derivative does and its variable does not.
+     */
+    fun isClosedByBracket(slot: Int): Boolean = when (this) {
+        is Group, is Function, is Absolute -> true
+        is Logarithm -> slot == 1
+        is Calculus -> kind == CalculusKind.Derivative && slot == 0
+        else -> false
+    }
+
+    /**
+     * Where backspace goes from just after the structure: the slot that ends there on screen. For an operator of calculus that
+     * is its expression, or, with the expression empty, the last of the ends that has been filled in.
+     */
+    val slotBeforeTheEnd: Int
+        get() {
+            if (this !is Calculus) return slotCount - 1
+            if (slots[0].isNotEmpty()) return 0
+            return slots.indices.lastOrNull { slots[it].isNotEmpty() && slots[it] != kind.initialSlots[it] } ?: 0
         }
 
     val isStructure: Boolean

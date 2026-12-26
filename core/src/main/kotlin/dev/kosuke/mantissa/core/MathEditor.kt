@@ -80,7 +80,22 @@ class MathEditor(
         cursor = cursor.copy(path = newPath, offset = if (atEnd) seq.size else 0)
     }
 
-    internal fun insertStructure(node: MathNode, enteringSlot: Int = 0) {
+    /** Runs an edit that can put a structure inside others, and takes it back when that would nest them too deeply. */
+    internal fun keepingDepth(body: () -> Unit): Boolean {
+        val linesBefore = lines
+        val cursorBefore = cursor
+        body()
+        if (lines.none { it.nestsDeeperThan(MAX_EDITOR_NESTING) }) return true
+        lines = linesBefore
+        cursor = cursorBefore
+        return false
+    }
+
+    /**
+     * Inserts a structure at the cursor and moves into slot [enteringSlot] of it. Returns false, and changes nothing, when it
+     * would nest too deeply there.
+     */
+    internal fun insertStructure(node: MathNode, enteringSlot: Int = 0): Boolean = keepingDepth {
         val index = edit { seq, offset ->
             seq.add(offset, node)
             offset to offset
@@ -116,11 +131,17 @@ class MathEditor(
             return
         }
         val length = match.first.length
+        val linesBefore = lines
+        val cursorBefore = cursor
         edit { sequence, offset ->
             sequence.subList(offset - length, offset).clear()
             (offset - length) to Unit
         }
-        insertFunction(match.first)
+        // Where the function cannot go, its letters stay.
+        if (!insertStructure(MathNode.Function(name = match.first, argument = emptyList()))) {
+            lines = linesBefore
+            cursor = cursorBefore
+        }
     }
 
     fun insertLiteral(text: String) {
@@ -163,28 +184,55 @@ class MathEditor(
     }
 
     fun insertFraction() {
-        val (index, hasNumerator) = edit { sequence, offset ->
-            val start = operandStart(sequence, offset)
-            val numerator = sequence.subList(start, offset).toList()
-            sequence.subList(start, offset).clear()
-            sequence.add(start, MathNode.Fraction(numerator = numerator, denominator = emptyList()))
-            start to (start to numerator.isNotEmpty())
+        keepingDepth {
+            val (index, hasNumerator) = edit { sequence, offset ->
+                val start = operandStart(sequence, offset)
+                val numerator = sequence.subList(start, offset).toList()
+                sequence.subList(start, offset).clear()
+                sequence.add(start, MathNode.Fraction(numerator = numerator, denominator = emptyList()))
+                start to (start to numerator.isNotEmpty())
+            }
+            enter(index = index, slot = if (hasNumerator) 1 else 0)
         }
-        enter(index = index, slot = if (hasNumerator) 1 else 0)
     }
 
+    /**
+     * `)` closes the innermost thing that is open around the cursor, wherever inside it the cursor is: in `(x²)` the key
+     * closes the parentheses from inside the exponent, and likewise from a denominator or a root. A single `(` typed as it is
+     * (held on the parentheses key) is closed by a single `)`. With nothing open the key does nothing.
+     */
     private fun closeEnclosing() {
-        val step = cursor.path.lastOrNull() ?: return
-        val node = container ?: return
-        when (node) {
-            is MathNode.Group, is MathNode.Function, is MathNode.Absolute -> {
-                cursor = cursor.copy(path = cursor.path.dropLast(1), offset = step.index + 1)
+        var depth = cursor.path.size
+        var end = cursor.offset
+        while (true) {
+            val path = cursor.path.take(depth)
+            if (hasOpenBracket(sequence(lines[cursor.line], path), end)) {
+                cursor = cursor.copy(path = path, offset = end)
+                insertNode(MathNode.Symbol(")"))
+                return
             }
-            is MathNode.Logarithm -> if (step.slot == 1) {
-                cursor = cursor.copy(path = cursor.path.dropLast(1), offset = step.index + 1)
+            if (depth == 0) return
+            val step = cursor.path[depth - 1]
+            val node = sequence(lines[cursor.line], cursor.path.take(depth - 1))[step.index]
+            if (node.isClosedByBracket(step.slot)) {
+                cursor = cursor.copy(path = cursor.path.take(depth - 1), offset = step.index + 1)
+                return
             }
-            else -> Unit
+            // The base of a logarithm is not ended by `)`, and neither is what the logarithm is in.
+            if (node is MathNode.Logarithm) return
+            depth -= 1
+            end = step.index + 1
         }
+    }
+
+    private fun hasOpenBracket(nodes: List<MathNode>, end: Int): Boolean {
+        var open = 0
+        for (node in nodes.subList(0, end)) {
+            val text = (node as? MathNode.Symbol)?.text
+            if (text == "(") open += 1
+            if (text == ")" && open > 0) open -= 1
+        }
+        return open > 0
     }
 
     fun moveCursor(target: MathCursor): Boolean {
@@ -251,11 +299,17 @@ class MathEditor(
         }
     }
 
+    /**
+     * Deletes backwards. A symbol goes; a structure with something in it is entered from its end, so that its contents are
+     * deleted first; an empty structure goes whole. From just after a closing parenthesis or bar the cursor goes inside even
+     * when there is nothing there, so that deleting a `)` never takes the function away with it; the next backspace does.
+     */
     fun backspace() {
         if (cursor.offset > 0) {
             val node = currentSequence[cursor.offset - 1]
-            if (node.isStructure && !node.isEmptyStructure) {
-                enter(index = cursor.offset - 1, slot = node.slotCount - 1, atEnd = true)
+            val slot = node.slotBeforeTheEnd
+            if (node.isStructure && (!node.isEmptyStructure || node.isClosedByBracket(slot))) {
+                enter(index = cursor.offset - 1, slot = slot, atEnd = true)
             } else {
                 edit { sequence, offset ->
                     sequence.removeAt(offset - 1)
