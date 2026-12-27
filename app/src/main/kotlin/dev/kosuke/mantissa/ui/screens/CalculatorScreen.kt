@@ -54,6 +54,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,6 +85,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -456,6 +458,8 @@ fun CalculatorScreen(
 
         if (showsFullGraph && uiState.graph != null) {
             val graph = uiState.graph!!
+            // The large graph has a window of its own, so that the small one is as it was when this one is closed.
+            var largeGraph by remember(graph.content) { mutableStateOf(graph) }
             Dialog(
                 onDismissRequest = { showsFullGraph = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -468,10 +472,10 @@ fun CalculatorScreen(
                     color = palette.background,
                 ) {
                     GraphView(
-                        model = graph,
-                        onModelChange = { updated -> model.updateGraph { updated } },
+                        model = largeGraph,
+                        onModelChange = { updated -> largeGraph = updated },
                         isFullscreen = true,
-                        spokenSummary = GraphAccessibility.spokenSummary(graph, resources),
+                        spokenSummary = GraphAccessibility.spokenSummary(largeGraph, resources),
                         onCloseFullscreen = { showsFullGraph = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -774,38 +778,52 @@ private fun WorkspaceArea(
     val palette = LocalMantissaPalette.current
 
     if (window.kind == WindowClass.Compact || window.isLargeText || window.isShortLandscape) {
+        // The graph takes what is left under the input and the answer, so both heights are measured.
+        var visibleHeight by remember { mutableIntStateOf(0) }
+        var heightAboveGraph by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
         Column(
             modifier = modifier
+                .onSizeChanged { visibleHeight = it.height }
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            InputArea(
-                lines = uiState.lines,
-                cursor = uiState.cursor,
-                isEmpty = uiState.isEmpty,
-                inputText = inputText,
-                contentScale = window.contentScale,
-                locale = locale,
-                onMoveCursor = onMoveCursor,
-                onClearAll = onClearAll,
-                onPaste = onPaste,
-                onCopyInput = { if (inputText.isNotEmpty()) onCopyText(inputText) },
-            )
-            HorizontalDivider(
-                color = palette.divider,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-            OutcomeCard(
-                outcome = uiState.outcome,
-                contentScale = window.contentScale,
-                copyable = copyable,
-                locale = locale,
-                onCopyText = onCopyText,
-                onUseAnswerAsInput = onUseAnswerAsInput,
-                onSolveFor = onSolveFor,
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { heightAboveGraph = it.height },
+            ) {
+                InputArea(
+                    lines = uiState.lines,
+                    cursor = uiState.cursor,
+                    isEmpty = uiState.isEmpty,
+                    inputText = inputText,
+                    contentScale = window.contentScale,
+                    locale = locale,
+                    onMoveCursor = onMoveCursor,
+                    onClearAll = onClearAll,
+                    onPaste = onPaste,
+                    onCopyInput = { if (inputText.isNotEmpty()) onCopyText(inputText) },
+                )
+                HorizontalDivider(
+                    color = palette.divider,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+                OutcomeCard(
+                    outcome = uiState.outcome,
+                    contentScale = window.contentScale,
+                    copyable = copyable,
+                    locale = locale,
+                    onCopyText = onCopyText,
+                    onUseAnswerAsInput = onUseAnswerAsInput,
+                    onSolveFor = onSolveFor,
+                )
+            }
             uiState.graph?.let { graph ->
                 Spacer(modifier = Modifier.height(16.dp))
+                val graphHeight = with(density) {
+                    WindowMetrics.graphHeight(visibleHeight.toDp().value, heightAboveGraph.toDp().value)
+                }
                 GraphView(
                     model = graph,
                     onModelChange = onUpdateGraph,
@@ -813,7 +831,7 @@ private fun WorkspaceArea(
                     onExpand = onExpandGraph,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(240.dp),
+                        .height(graphHeight.dp),
                 )
             }
         }

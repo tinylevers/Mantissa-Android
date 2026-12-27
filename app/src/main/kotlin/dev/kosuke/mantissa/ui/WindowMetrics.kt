@@ -48,4 +48,28 @@ data class WindowMetrics(
 
     val isLargeText: Boolean
         get() = fontScale >= 1.35f
+
+    companion object {
+        private const val GRAPH_HEIGHT = 320f
+        private const val SMALLEST_GRAPH_HEIGHT = 190f
+
+        /** The padding over and under the one-column workspace, and the space between the answer and the graph. */
+        private const val AROUND_GRAPH = 14f + 16f + 14f
+
+        /**
+         * The height in dp of the graph in the one-column layout, as on iOS: what is left of the [visible] workspace under
+         * the input and answer [above] it, so that the whole graph is seen without scrolling, within limits. When next to
+         * nothing is left (a long answer, very large text) the graph is scrolled to in any case and has its full height,
+         * though never more than can be seen at once.
+         */
+        fun graphHeight(visible: Float, above: Float): Float {
+            if (visible <= 0f) return GRAPH_HEIGHT
+            val room = visible - above - AROUND_GRAPH
+            return if (room >= 120f) {
+                room.coerceIn(SMALLEST_GRAPH_HEIGHT, GRAPH_HEIGHT)
+            } else {
+                visible.coerceIn(SMALLEST_GRAPH_HEIGHT, GRAPH_HEIGHT)
+            }
+        }
+    }
 }

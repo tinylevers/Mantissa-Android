@@ -18,17 +18,39 @@ class GraphAccessibilityAndWindowTests {
 
     @Test
     fun aCircleStaysRoundWhenTheGraphChangesSize() {
-        val card = graph("x^2+y^2=25").resized(900.0, 600.0)
-        val large = card.resized(900.0, 1800.0)
-        assertEquals(large.viewport.width / 900.0, large.viewport.height / 1800.0, 1e-9)
-        assertEquals(card.viewport.width, large.viewport.width, 1e-9)
+        fun GraphModel.isRound(width: Double, height: Double) =
+            assertEquals(viewport.width / width, viewport.height / height, 1e-9)
 
-        val back = large.resized(900.0, 600.0)
-        assertEquals(card.viewport.xMin, back.viewport.xMin, 1e-9)
-        assertEquals(card.viewport.yMax, back.viewport.yMax, 1e-9)
+        // A window that has not been moved is fitted again, so the whole circle stays in it.
+        val card = graph("x^2+y^2=25").resized(900.0, 600.0)
+        for ((width, height) in listOf(900.0 to 1800.0, 900.0 to 300.0)) {
+            val other = card.resized(width, height)
+            other.isRound(width, height)
+            assertTrue(other.viewport.xMin < -5 && other.viewport.xMax > 5)
+            assertTrue(other.viewport.yMin < -5 && other.viewport.yMax > 5)
+        }
+        assertEquals(card.viewport, card.resized(900.0, 1800.0).resized(900.0, 600.0).viewport)
+
+        // One that has been moved keeps its centre and scale.
+        val moved = card.panByFraction(0.25, 0.0)
+        val large = moved.resized(900.0, 1800.0)
+        large.isRound(900.0, 1800.0)
+        assertEquals(moved.viewport.width, large.viewport.width, 1e-9)
+        assertEquals(moved.viewport.xMin, large.viewport.xMin, 1e-9)
 
         val function = graph("x^2").resized(900.0, 600.0)
         assertEquals(function.viewport, function.resized(900.0, 1800.0).viewport)
+    }
+
+    @Test
+    fun theGraphTakesTheRoomLeftUnderTheAnswer() {
+        assertEquals(256f, WindowMetrics.graphHeight(visible = 500f, above = 200f))
+        assertEquals(320f, WindowMetrics.graphHeight(visible = 700f, above = 100f))
+        assertEquals(190f, WindowMetrics.graphHeight(visible = 400f, above = 200f))
+        // Nothing is left: the graph is scrolled to, at its full height or as much as can be seen.
+        assertEquals(320f, WindowMetrics.graphHeight(visible = 400f, above = 300f))
+        assertEquals(220f, WindowMetrics.graphHeight(visible = 220f, above = 200f))
+        assertEquals(320f, WindowMetrics.graphHeight(visible = 0f, above = 0f))
     }
 
     @Test

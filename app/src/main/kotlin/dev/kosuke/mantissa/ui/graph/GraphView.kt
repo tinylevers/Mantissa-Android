@@ -158,7 +158,8 @@ data class GraphModel(
             } else {
                 fittedViewport
             }
-            val nextViewport = viewportAtSameScale(width, height)
+            // A window the user has not moved is fitted again, so that all of it is still seen.
+            val nextViewport = if (viewport == fittedViewport) nextFitted else viewportAtSameScale(width, height)
             copy(
                 viewport = nextViewport,
                 fittedViewport = nextFitted,
@@ -170,7 +171,7 @@ data class GraphModel(
 
     /**
      * A window on curves in both unknowns has one scale for both axes. When the drawing changes size (the large graph,
-     * rotation) the window takes the new shape at that scale, so that a circle stays round.
+     * rotation) a window the user has moved takes the new shape at that scale, so that a circle stays round.
      */
     private fun viewportAtSameScale(width: Double, height: Double): PlotViewport {
         val oldWidth = aspectSize?.first
