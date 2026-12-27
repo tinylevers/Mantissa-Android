@@ -218,4 +218,37 @@ class TranscendentalSolverTests {
         val elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000.0
         assertTrue(elapsedSeconds < 20.0, "Robustness tests took too long: ${elapsedSeconds}s")
     }
+
+    @Test
+    fun anIdentityIsTrueOfEveryX() {
+        val everywhere = Solved.Everything(variable = "x", excluding = emptyList())
+        for (input in listOf(
+            "sin(x)^2+cos(x)^2=1",
+            "cos(x)^2=1-sin(x)^2",
+            "cos(2x)=1-2sin(x)^2",
+            "sin(2x)=2sin(x)cos(x)",
+            "2sin(x)cos(x)-sin(2x)=0",
+            "(sin(x)+cos(x))^2=1+2sin(x)cos(x)",
+            "sin(x)^4-cos(x)^4=1-2cos(x)^2",
+            "sin(x)*(sin(x)^2+cos(x)^2)+cos(x)=sin(x)+cos(x)",
+            "sin(2x)-2sin(x)cos(x)>=0",
+            "sin(x)^2+cos(x)^2>=1",
+        )) {
+            assertEquals(everywhere, Calculator().solve(input), input)
+        }
+        for (input in listOf(
+            "sin(x)^2+cos(x)^2=2",
+            "sin(x)^2+cos(x)^2=0",
+            "sin(2x)-2sin(x)cos(x)>0",
+            "sin(x)^2+cos(x)^2>1",
+            "tan(x)cos(x)>sin(x)",
+        )) {
+            assertEquals(Solved.None(variable = "x"), Calculator().solve(input), input)
+        }
+        // With a tangent it is every x but whole families of them, for which there is no form.
+        for (input in listOf("tan(x)cos(x)=sin(x)", "1+tan(x)^2=1/cos(x)^2")) {
+            val error = assertThrows(CalculatorException::class.java) { Calculator().solve(input) }
+            assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation), error.error, input)
+        }
+    }
 }

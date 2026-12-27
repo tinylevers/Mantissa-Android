@@ -17,7 +17,18 @@ internal object TrigonometricEquations {
 
     private val twoPi: Expr = Expr.integer(2) * Expr.PI
 
-    fun solve(expression: Expr, variable: String): Solved? {
+    private val s = Expr.Symbol("ts")
+    private val c = Expr.Symbol("tc")
+
+    /** The equation rewritten in `S = sin ψ` and `C = cos ψ`, with its denominators cleared. */
+    private class Rewritten(
+        val base: Expr,
+        val equation: Expr,
+        /** It has a tangent or a denominator, so there are values of x at which it is not defined. */
+        val hasGaps: Boolean,
+    )
+
+    private fun rewritten(expression: Expr, variable: String): Rewritten? {
         val atoms = expression.collect { part ->
             part is Expr.Function &&
                 (part.function == MathFunction.Sin || part.function == MathFunction.Cos || part.function == MathFunction.Tan) &&
@@ -60,8 +71,6 @@ internal object TrigonometricEquations {
             multiples.add(whole)
         }
 
-        val s = Expr.Symbol("ts")
-        val c = Expr.Symbol("tc")
         if (expression.contains("ts") || expression.contains("tc")) return null
         val cache = HashMap<Int, Pair<Expr, Expr>>()
 
@@ -134,10 +143,15 @@ internal object TrigonometricEquations {
             }
             cleared *= factor
         }
-        val equation = cleared.expanded()
+        // The tangent is looked for by itself: in `tan x cos x` its denominator has already cancelled.
+        val hasGaps = denominators.isNotEmpty() || angles.any { it.function == MathFunction.Tan }
+        return Rewritten(base = base, equation = cleared.expanded(), hasGaps = hasGaps)
+    }
 
-        val angleFamilies = solveForAngle(equation, s, c) ?: return null
-        val scale = makePower(base, Expr.MINUS_ONE)
+    fun solve(expression: Expr, variable: String): Solved? {
+        val rewritten = rewritten(expression, variable) ?: return null
+        val angleFamilies = solveForAngle(rewritten.equation, s, c) ?: return null
+        val scale = makePower(rewritten.base, Expr.MINUS_ONE)
         var families = angleFamilies.map { angle ->
             PeriodicSolution(
                 offset = (angle.offset * scale).expanded(),
@@ -161,6 +175,32 @@ internal object TrigonometricEquations {
         } else {
             Solved.Periodic(variable = variable, families = families)
         }
+    }
+
+    enum class Identity {
+        Everywhere,
+        ExceptWhereUndefined,
+    }
+
+    /**
+     * Whether the equation is true of every angle (`sin²x + cos²x = 1`): written as A(C) + S·B(C) by S² = 1 − C², both parts
+     * vanish. [solve] finds no root in such an equation, which reads 0 = 0, so the caller has to ask.
+     */
+    fun identity(expression: Expr, variable: String): Identity? {
+        val rewritten = rewritten(expression, variable) ?: return null
+        val polynomial = rewritten.equation.polynomial(s.name) ?: return null
+        var even: Expr = Expr.ZERO
+        var odd: Expr = Expr.ZERO
+        for ((power, coefficient) in polynomial.coefficients.withIndex()) {
+            val factor = try {
+                (Expr.ONE - c * c).raisedTo(Expr.integer(power / 2))
+            } catch (_: MathException) {
+                return null
+            }
+            if (power % 2 == 0) even += coefficient * factor else odd += coefficient * factor
+        }
+        if (!even.expanded().isZero || !odd.expanded().isZero) return null
+        return if (rewritten.hasGaps) Identity.ExceptWhereUndefined else Identity.Everywhere
     }
 
     private fun solveForAngle(equation: Expr, s: Expr.Symbol, c: Expr.Symbol): List<AngleFamily>? {

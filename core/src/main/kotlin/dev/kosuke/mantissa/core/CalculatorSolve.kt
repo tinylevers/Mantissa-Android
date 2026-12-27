@@ -73,8 +73,19 @@ private fun solveEquation(
     }
     val difference = left - right
     val variable = chosen ?: EquationSolver.unknown(letters) ?: return Solved.Truth(difference.isZeroValue)
-    return EquationSolver.solve(difference, variable)
+    val solved = EquationSolver.solve(difference, variable)
         ?: throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
+    // An identity (sin²x + cos²x = 1) has not no solutions but all. Only the equation itself is answered this way:
+    // inequalities read "no root" rightly, as a sign that never changes.
+    if (solved is Solved.None) {
+        val identity = TrigonometricEquations.identity(difference, variable) ?: return solved
+        // With a tangent it is every x but whole families of them, for which there is no form yet.
+        if (identity != TrigonometricEquations.Identity.Everywhere) {
+            throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
+        }
+        return Solved.Everything(variable = variable, excluding = emptyList())
+    }
+    return solved
 }
 
 private fun solveInequality(chain: RelationChain, builder: Builder): Solved {
