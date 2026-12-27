@@ -1,5 +1,6 @@
 package dev.kosuke.mantissa
 
+import dev.kosuke.mantissa.core.MathNode
 import dev.kosuke.mantissa.core.AngleUnit
 import dev.kosuke.mantissa.core.Calculator
 import dev.kosuke.mantissa.core.CalculatorSettings
@@ -171,9 +172,15 @@ class AppModelTests {
         model.setDecimalDigits(20)
         assertEquals(AppLanguage.Japanese, storage.language)
         assertEquals(20, storage.decimalDigits)
-        assertFalse(model.uiState.value.preferDecimal)
-        model.togglePreferDecimal()
-        assertTrue(model.uiState.value.preferDecimal)
+    }
+
+    @Test
+    fun wordsOfAnAnswerAreOneSymbolSoThatTheyStayUpright() {
+        fun letters(text: String) = text.map { MathNode.Symbol(it.toString()) }
+        val old = SolutionsDisplay.joiningWords(letters("No solution"))
+        assertEquals(listOf("No", " ", "solution"), old.map { (it as MathNode.Symbol).text })
+        assertEquals(listOf(MathNode.Symbol("True")), SolutionsDisplay.joiningWords(letters("True")))
+        assertEquals(letters("2ab"), SolutionsDisplay.joiningWords(letters("2ab")))
     }
 
     @Test
@@ -234,5 +241,80 @@ class AppModelTests {
         assertFalse(restored.restoreEditorStateJson(""))
         assertFalse(restored.restoreEditorStateJson("{not valid json"))
         assertEquals(model.editor.lines, restored.editor.lines)
+    }
+
+    /** A model whose clock the test sets, with [type] typing and letting the answer stand long enough. */
+    private class Recorder(private val test: TestScope) {
+        var time = 1_000_000L
+        private val dispatcher = StandardTestDispatcher(test.testScheduler)
+        val model = AppModel(
+            history = HistoryStore(file = null),
+            storage = InMemorySettingsStorage(),
+            scope = TestScope(dispatcher),
+            computeDispatcher = dispatcher,
+            now = { time },
+        )
+        val texts: List<String> get() = model.history.entries.map { it.text }
+
+        fun type(text: String) {
+            text.forEach { model.press(KeyAction.Symbol(it.toString())) }
+            test.testScheduler.advanceUntilIdle()
+        }
+    }
+
+    @Test
+    fun aFormulaTypedOnReplacesWhatWasRecordedHalfway() = runTest {
+        val recorder = Recorder(this)
+        recorder.type("8+7")
+        recorder.type("5")
+        assertEquals(listOf("8+75"), recorder.texts)
+        recorder.type("+1")
+        assertEquals(listOf("8+75+1"), recorder.texts)
+        // Taking something away starts another problem.
+        recorder.model.press(KeyAction.Backspace)
+        recorder.type("2")
+        assertEquals(listOf("8+75+2", "8+75+1"), recorder.texts)
+    }
+
+    @Test
+    fun whatWasFinishedStaysInTheHistory() = runTest {
+        val recorder = Recorder(this)
+        recorder.type("8+7")
+        recorder.time += 31_000
+        recorder.type("5")
+        assertEquals(listOf("8+75", "8+7"), recorder.texts)
+
+        // A starred problem and a problem with a note are not replaced.
+        recorder.model.history.toggleSaved(recorder.model.history.entries[0].id)
+        recorder.type("1")
+        assertEquals(listOf("8+751", "8+75", "8+7"), recorder.texts)
+        recorder.model.history.setNote("keep", recorder.model.history.entries[0].id)
+        recorder.type("2")
+        assertEquals(4, recorder.texts.size)
+
+        // Cleared and typed again is another problem.
+        recorder.model.clearAll()
+        recorder.type("1+1")
+        recorder.model.clearAll()
+        recorder.type("1+12")
+        assertEquals(listOf("1+12", "1+1"), recorder.texts.take(2))
+    }
+
+    @Test
+    fun aProblemClearedAtOnceIsKeptAndLookingAtItAgainRecordsNothing() = runTest {
+        val recorder = Recorder(this)
+        "6×7".forEach { recorder.model.press(KeyAction.Symbol(it.toString())) }
+        testScheduler.advanceTimeBy(200)
+        testScheduler.runCurrent()
+        recorder.model.clearAll()
+        assertEquals(listOf("6×7"), recorder.texts)
+
+        recorder.type("1+1")
+        val older = recorder.model.history.entries.last()
+        recorder.model.open(older)
+        testScheduler.advanceUntilIdle()
+        recorder.model.press(KeyAction.Left)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf("1+1", "6×7"), recorder.texts)
     }
 }

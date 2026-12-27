@@ -1,10 +1,12 @@
 package dev.kosuke.mantissa.ui.screens
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,26 +33,33 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -73,8 +83,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -111,6 +124,7 @@ import dev.kosuke.mantissa.ui.WindowMetrics
 import dev.kosuke.mantissa.ui.graph.GraphModel
 import dev.kosuke.mantissa.ui.graph.GraphView
 import dev.kosuke.mantissa.ui.keyboard.KeyboardView
+import dev.kosuke.mantissa.ui.math.LocalCaretRequester
 import dev.kosuke.mantissa.ui.math.MathView
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
 import java.util.Locale
@@ -171,6 +185,7 @@ fun CalculatorScreen(
 
     var showsHistory by rememberSaveable { mutableStateOf(false) }
     var showsSettings by rememberSaveable { mutableStateOf(false) }
+    var pasteFailed by rememberSaveable { mutableStateOf(false) }
     var showsFullGraph by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
@@ -286,13 +301,20 @@ fun CalculatorScreen(
                             onPaste = {
                                 val pastedText = onReadClipboard()
                                 if (!pastedText.isNullOrEmpty()) {
-                                    model.paste(pastedText)
+                                    if (!model.paste(pastedText)) pasteFailed = true
                                     true
                                 } else {
                                     false
                                 }
                             },
                             onAction = model::press,
+                            onShowSettings = { showsSettings = true },
+                            onShowHistory = {
+                                if (!showsHistoryColumn) {
+                                    model.flushRecording()
+                                    showsHistory = true
+                                }
+                            },
                         )
                     },
             ) {
@@ -303,7 +325,10 @@ fun CalculatorScreen(
                         showsHistoryButton = !showsHistoryColumn,
                         onToggleAngleUnit = model::toggleAngleUnit,
                         onSelectKeyboardMode = model::setKeyboardMode,
-                        onOpenHistory = { showsHistory = true },
+                        onOpenHistory = {
+                            model.flushRecording()
+                            showsHistory = true
+                        },
                         onOpenSettings = { showsSettings = true },
                     )
                 }
@@ -327,13 +352,12 @@ fun CalculatorScreen(
                             focusRequester.requestFocus()
                             onReadClipboard()?.let { text ->
                                 if (text.isNotEmpty()) {
-                                    model.paste(text)
+                                    if (!model.paste(text)) pasteFailed = true
                                 }
                             }
                         },
                         onCopyText = onCopyText,
                         onUseAnswerAsInput = model::useAnswerAsInput,
-                        onTogglePreferDecimal = model::togglePreferDecimal,
                         onSolveFor = model::solveFor,
                         onUpdateGraph = { updated -> model.updateGraph { updated } },
                         onExpandGraph = { showsFullGraph = true },
@@ -489,6 +513,20 @@ fun CalculatorScreen(
             }
         }
 
+        if (pasteFailed) {
+            AlertDialog(
+                onDismissRequest = { pasteFailed = false },
+                title = { Text(stringResource(R.string.paste_failed_title)) },
+                text = { Text(stringResource(R.string.paste_failed_message)) },
+                confirmButton = {
+                    TextButton(onClick = { pasteFailed = false }) {
+                        Text(stringResource(R.string.action_ok), color = palette.accentText)
+                    }
+                },
+                containerColor = palette.groupedCell,
+            )
+        }
+
         if (showsSettings) {
             ModalOverlayDialog(
                 isCompact = fullWindow.kind == WindowClass.Compact,
@@ -527,9 +565,9 @@ private fun ModalOverlayDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.background)
+                    .background(palette.groupedBackground)
                     .safeDrawingPadding(),
-                color = palette.background,
+                color = palette.groupedBackground,
             ) {
                 content()
             }
@@ -553,7 +591,7 @@ private fun ModalOverlayDialog(
                         )
                         .fillMaxSize(),
                     shape = RoundedCornerShape(20.dp),
-                    color = palette.background,
+                    color = palette.groupedBackground,
                 ) {
                     content()
                 }
@@ -618,12 +656,13 @@ private fun TopBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(palette.accentTint)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(
                     text = angleChipText,
                     color = palette.accentText,
                     fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
@@ -649,13 +688,14 @@ private fun TopBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(palette.primaryText.copy(alpha = 0.08f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .background(palette.primaryText.copy(alpha = 0.1f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Text(
-                        text = "$modeChipText ▾",
-                        color = palette.primaryText.copy(alpha = 0.80f),
+                        text = modeChipText,
+                        color = palette.primaryText.copy(alpha = 0.75f),
                         fontSize = 13.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -666,7 +706,7 @@ private fun TopBar(
             DropdownMenu(
                 expanded = modeMenuExpanded,
                 onDismissRequest = { modeMenuExpanded = false },
-                modifier = Modifier.background(palette.answerCard),
+                modifier = Modifier.background(palette.groupedCell),
             ) {
                 for (candidate in KeyboardMode.entries) {
                     val title = keyboardModeTitle(candidate)
@@ -726,7 +766,6 @@ private fun WorkspaceArea(
     onPaste: () -> Unit,
     onCopyText: (String) -> Unit,
     onUseAnswerAsInput: () -> Unit,
-    onTogglePreferDecimal: () -> Unit,
     onSolveFor: (String) -> Unit,
     onUpdateGraph: (GraphModel) -> Unit,
     onExpandGraph: () -> Unit,
@@ -758,13 +797,11 @@ private fun WorkspaceArea(
             )
             OutcomeCard(
                 outcome = uiState.outcome,
-                preferDecimal = uiState.preferDecimal,
                 contentScale = window.contentScale,
                 copyable = copyable,
                 locale = locale,
                 onCopyText = onCopyText,
                 onUseAnswerAsInput = onUseAnswerAsInput,
-                onTogglePreferDecimal = onTogglePreferDecimal,
                 onSolveFor = onSolveFor,
             )
             uiState.graph?.let { graph ->
@@ -825,13 +862,11 @@ private fun WorkspaceArea(
                             ) {
                                 OutcomeCard(
                                     outcome = uiState.outcome,
-                                    preferDecimal = uiState.preferDecimal,
                                     contentScale = window.contentScale,
                                     copyable = copyable,
                                     locale = locale,
                                     onCopyText = onCopyText,
                                     onUseAnswerAsInput = onUseAnswerAsInput,
-                                    onTogglePreferDecimal = onTogglePreferDecimal,
                                     onSolveFor = onSolveFor,
                                 )
                             }
@@ -861,13 +896,11 @@ private fun WorkspaceArea(
                             ) {
                                 OutcomeCard(
                                     outcome = uiState.outcome,
-                                    preferDecimal = uiState.preferDecimal,
                                     contentScale = window.contentScale,
                                     copyable = copyable,
                                     locale = locale,
                                     onCopyText = onCopyText,
                                     onUseAnswerAsInput = onUseAnswerAsInput,
-                                    onTogglePreferDecimal = onTogglePreferDecimal,
                                     onSolveFor = onSolveFor,
                                 )
                             }
@@ -892,13 +925,11 @@ private fun WorkspaceArea(
                     ) {
                         OutcomeCard(
                             outcome = uiState.outcome,
-                            preferDecimal = uiState.preferDecimal,
                             contentScale = window.contentScale,
                             copyable = copyable,
                             locale = locale,
                             onCopyText = onCopyText,
                             onUseAnswerAsInput = onUseAnswerAsInput,
-                            onTogglePreferDecimal = onTogglePreferDecimal,
                             onSolveFor = onSolveFor,
                             modifier = Modifier.widthIn(max = 720.dp),
                         )
@@ -930,18 +961,19 @@ private fun InputArea(
     val placeholder = stringResource(R.string.input_placeholder)
     val mathFontSize = (28f * contentScale).sp
 
+    val context = LocalContext.current
+    val menuItems = {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        buildList<Pair<String, () -> Unit>> {
+            // Asking what the clipboard holds does not read it, so the system says nothing yet.
+            if (clipboard?.primaryClipDescription?.hasMimeType("text/*") == true) add(pasteLabel to onPaste)
+            if (!isEmpty && inputText.isNotEmpty()) add(copyLabel to onCopyInput)
+        }
+    }
+
+    TouchAndHoldMenu(items = menuItems) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics {
-                customActions = buildList {
-                    add(CustomAccessibilityAction(pasteLabel) { onPaste(); true })
-                    if (!isEmpty && inputText.isNotEmpty()) {
-                        add(CustomAccessibilityAction(copyLabel) { onCopyInput(); true })
-                        add(CustomAccessibilityAction(clearLabel) { onClearAll(); true })
-                    }
-                }
-            },
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
         Column(
@@ -950,10 +982,13 @@ private fun InputArea(
         ) {
             lines.forEachIndexed { index, lineNodes ->
                 val lineScroll = rememberScrollState()
+                // A long line follows the cursor, wherever in it the cursor is.
+                val caret = remember { BringIntoViewRequester() }
                 LaunchedEffect(lineNodes, cursor) {
-                    if (cursor.line == index && cursor.path.isEmpty() && cursor.offset == lineNodes.size) {
-                        lineScroll.scrollTo(lineScroll.maxValue)
-                    }
+                    if (cursor.line != index) return@LaunchedEffect
+                    // The cursor has its new place once the line has been laid out.
+                    withFrameNanos { }
+                    caret.bringIntoView()
                 }
                 val spokenLine = remember(lineNodes, locale, isEmpty, resources) {
                     if (isEmpty && index == 0) placeholder else SpokenMath.text(lineNodes, resources)
@@ -970,15 +1005,20 @@ private fun InputArea(
                             .horizontalScroll(lineScroll),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        MathView(
-                            nodes = lineNodes,
-                            fontSize = mathFontSize,
-                            color = palette.primaryText,
-                            cursor = cursor,
-                            lineIndex = index,
-                            spokenDescription = spokenLine,
-                            onCursorTap = onMoveCursor,
-                        )
+                        CompositionLocalProvider(
+                            LocalCaretRequester provides caret.takeIf { cursor.line == index },
+                        ) {
+                            MathView(
+                                nodes = lineNodes,
+                                fontSize = mathFontSize,
+                                color = palette.primaryText,
+                                cursor = cursor,
+                                lineIndex = index,
+                                spokenDescription = spokenLine,
+                                onCursorTap = onMoveCursor,
+                                onLongPress = LocalTouchAndHold.current,
+                            )
+                        }
                     }
                     if (isEmpty && index == 0) {
                         Text(
@@ -993,18 +1033,6 @@ private fun InputArea(
                         )
                     }
                 }
-            }
-        }
-
-        // Paste button (>= 48dp)
-        IconButton(
-            onClick = onPaste,
-            modifier = Modifier
-                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = pasteLabel },
-        ) {
-            Canvas(modifier = Modifier.size(18.dp)) {
-                drawClipboardIcon(palette.supportingText)
             }
         }
 
@@ -1043,18 +1071,17 @@ private fun InputArea(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun OutcomeCard(
     outcome: AppModel.Outcome,
-    preferDecimal: Boolean,
     contentScale: Float,
     copyable: AppModel.Copyable?,
     locale: Locale,
     onCopyText: (String) -> Unit,
     onUseAnswerAsInput: () -> Unit,
-    onTogglePreferDecimal: () -> Unit,
     onSolveFor: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1075,27 +1102,22 @@ private fun OutcomeCard(
             )
         }
         is AppModel.Outcome.AnswerValue -> {
-            AnswerCard(
-                answer = outcome.answer,
-                preferDecimal = preferDecimal,
-                contentScale = contentScale,
-                copyable = copyable,
-                locale = locale,
-                onCopyText = onCopyText,
-                onUseAnswerAsInput = onUseAnswerAsInput,
-                onTogglePreferDecimal = onTogglePreferDecimal,
-                modifier = modifier,
-            )
+            CopyMenuArea(copyable, onCopyText, onUseAnswerAsInput, modifier) {
+                AnswerCard(
+                    answer = outcome.answer,
+                    contentScale = contentScale,
+                )
+            }
         }
         is AppModel.Outcome.SolutionsValue -> {
-            SolutionsCard(
-                solutions = outcome.solutions,
-                contentScale = contentScale,
-                locale = locale,
-                onCopyText = onCopyText,
-                onSolveFor = onSolveFor,
-                modifier = modifier,
-            )
+            CopyMenuArea(copyable, onCopyText, onUseAnswerAsInput, modifier) {
+                SolutionsCard(
+                    solutions = outcome.solutions,
+                    contentScale = contentScale,
+                    locale = locale,
+                    onSolveFor = onSolveFor,
+                )
+            }
         }
     }
 }
@@ -1149,19 +1171,12 @@ private fun WarningBanner(
 @Composable
 private fun AnswerCard(
     answer: AppModel.Answer,
-    preferDecimal: Boolean,
     contentScale: Float,
-    copyable: AppModel.Copyable?,
-    locale: Locale,
-    onCopyText: (String) -> Unit,
-    onUseAnswerAsInput: () -> Unit,
-    onTogglePreferDecimal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalMantissaPalette.current
     val resources = LocalResources.current
     val shape = RoundedCornerShape(18.dp)
-    val decimalNodes = answer.decimal
 
     Column(
         modifier = modifier
@@ -1171,101 +1186,33 @@ private fun AnswerCard(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (answer.exact.isNotEmpty() && decimalNodes != null) {
-            val primaryNodes = if (preferDecimal) decimalNodes else answer.exact
-            val secondaryNodes = if (preferDecimal) answer.exact else decimalNodes
-            val primaryPrefix = if (preferDecimal) "≈" else null
-            val secondaryPrefix = if (preferDecimal) "=" else "≈"
-
+        if (answer.exact.isNotEmpty()) {
+            Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                MathView(
+                    nodes = answer.exact,
+                    fontSize = (32f * contentScale).sp,
+                    color = palette.primaryText,
+                    spokenDescription = SpokenMath.text(answer.exact, resources),
+                )
+            }
+        }
+        answer.decimal?.let { decimal ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (primaryPrefix != null) {
-                    Text(
-                        text = primaryPrefix,
-                        color = palette.supportingText,
-                        fontSize = (22f * contentScale).sp,
-                    )
-                }
+                Text(
+                    text = "≈",
+                    color = palette.supportingText,
+                    fontSize = (22f * contentScale).sp,
+                )
                 Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     MathView(
-                        nodes = primaryNodes,
-                        fontSize = (32f * contentScale).sp,
+                        nodes = decimal,
+                        fontSize = (24f * contentScale).sp,
                         color = palette.primaryText,
-                        spokenDescription = SpokenMath.text(primaryNodes, resources),
+                        spokenDescription = SpokenMath.text(decimal, resources),
                     )
-                }
-            }
-
-            // Secondary exact/decimal row acts as exact <-> decimal toggle
-            val toggleDescription = SpokenMath.text(secondaryNodes, resources)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = toggleDescription,
-                        onClick = onTogglePreferDecimal,
-                    )
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = toggleDescription
-                    }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.clearAndSetSemantics {},
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = secondaryPrefix,
-                        color = palette.supportingText,
-                        fontSize = (20f * contentScale).sp,
-                    )
-                    Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                        MathView(
-                            nodes = secondaryNodes,
-                            fontSize = (23f * contentScale).sp,
-                            color = palette.primaryText,
-                            spokenDescription = null,
-                        )
-                    }
-                }
-            }
-        } else {
-            if (answer.exact.isNotEmpty()) {
-                Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    MathView(
-                        nodes = answer.exact,
-                        fontSize = (32f * contentScale).sp,
-                        color = palette.primaryText,
-                        spokenDescription = SpokenMath.text(answer.exact, resources),
-                    )
-                }
-            }
-            if (answer.decimal != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "≈",
-                        color = palette.supportingText,
-                        fontSize = (22f * contentScale).sp,
-                    )
-                    Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                        MathView(
-                            nodes = answer.decimal,
-                            fontSize = (24f * contentScale).sp,
-                            color = palette.primaryText,
-                            spokenDescription = SpokenMath.text(answer.decimal, resources),
-                        )
-                    }
                 }
             }
         }
@@ -1304,14 +1251,6 @@ private fun AnswerCard(
                 }
             }
         }
-
-        if (copyable != null) {
-            CardActionRow(
-                copyable = copyable,
-                onCopyText = onCopyText,
-                onUseAnswerAsInput = onUseAnswerAsInput,
-            )
-        }
     }
 }
 
@@ -1320,7 +1259,6 @@ private fun SolutionsCard(
     solutions: SolutionsDisplay,
     contentScale: Float,
     locale: Locale,
-    onCopyText: (String) -> Unit,
     onSolveFor: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1333,7 +1271,6 @@ private fun SolutionsCard(
     val noSolutionText = words.noSolution
     val trueText = words.trueText
     val falseText = words.falseText
-    val copyText = remember(solutions, words) { solutions.copyText(words) }
 
     Column(
         modifier = modifier
@@ -1378,7 +1315,7 @@ private fun SolutionsCard(
                     ) {
                         Text(
                             text = letter,
-                            color = if (isSelected) palette.answerCard else palette.primaryText,
+                            color = if (isSelected) palette.background else palette.primaryText,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -1560,14 +1497,6 @@ private fun SolutionsCard(
                 }
             }
         }
-
-        if (copyText.isNotEmpty()) {
-            CardActionRow(
-                copyable = AppModel.Copyable(exact = copyText),
-                onCopyText = onCopyText,
-                onUseAnswerAsInput = {},
-            )
-        }
     }
 }
 
@@ -1621,73 +1550,80 @@ private fun SolutionLineView(
     }
 }
 
+/** The answer card with the touch-and-hold menu that iOS gives it: copy, copy the decimal, use as input. */
 @Composable
-private fun CardActionRow(
-    copyable: AppModel.Copyable,
+private fun CopyMenuArea(
+    copyable: AppModel.Copyable?,
     onCopyText: (String) -> Unit,
     onUseAnswerAsInput: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val exactLabel = if (copyable.decimal != null) {
-            stringResource(R.string.action_copy_exact)
-        } else {
-            stringResource(R.string.action_copy)
-        }
-        ActionChipButton(
-            label = exactLabel,
-            onClick = { onCopyText(copyable.exact) },
-        )
+    if (copyable == null) {
+        Box(modifier = modifier) { content() }
+        return
+    }
+    val items = buildList<Pair<String, () -> Unit>> {
+        add(stringResource(R.string.action_copy) to { onCopyText(copyable.exact) })
         copyable.decimal?.let { decimal ->
-            ActionChipButton(
-                label = stringResource(R.string.action_copy_decimal),
-                onClick = { onCopyText(decimal) },
-            )
+            add(stringResource(R.string.action_copy_decimal) to { onCopyText(decimal) })
         }
-        if (copyable.canBeInput) {
-            ActionChipButton(
-                label = stringResource(R.string.action_use_answer),
-                onClick = onUseAnswerAsInput,
-            )
+        if (copyable.canBeInput) add(stringResource(R.string.action_use_answer) to onUseAnswerAsInput)
+    }
+    TouchAndHoldMenu(items = { items }, modifier = modifier, content = content)
+}
+
+/**
+ * Shows [items] when the content is touched and held. The same items are offered to TalkBack as actions of
+ * the content, which is read as one element apart from the controls inside it.
+ */
+@Composable
+private fun TouchAndHoldMenu(
+    items: () -> List<Pair<String, () -> Unit>>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val palette = LocalMantissaPalette.current
+    val haptics = LocalHapticFeedback.current
+    val currentItems by rememberUpdatedState(items)
+    var shown by remember { mutableStateOf<List<Pair<String, () -> Unit>>>(emptyList()) }
+    val open = {
+        shown = currentItems()
+        if (shown.isNotEmpty()) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    val currentOpen by rememberUpdatedState(open)
+    val actions = items().map { (label, action) ->
+        CustomAccessibilityAction(label) { action(); true }
+    }
+
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = true) { customActions = actions }
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { currentOpen() }) },
+    ) {
+        CompositionLocalProvider(LocalTouchAndHold provides { currentOpen() }) {
+            content()
+        }
+        DropdownMenu(
+            expanded = shown.isNotEmpty(),
+            onDismissRequest = { shown = emptyList() },
+            modifier = Modifier.background(palette.groupedCell),
+        ) {
+            for ((label, action) in shown) {
+                DropdownMenuItem(
+                    text = { Text(text = label, color = palette.primaryText) },
+                    onClick = {
+                        shown = emptyList()
+                        action()
+                    },
+                )
+            }
         }
     }
 }
 
-@Composable
-private fun ActionChipButton(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val palette = LocalMantissaPalette.current
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(shape)
-            .background(palette.keyboardPanel)
-            .clickable(
-                role = Role.Button,
-                onClickLabel = label,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = label }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = palette.accentText,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
+/** Lets a formula that takes taps of its own pass a long press on to the menu around it. */
+private val LocalTouchAndHold = compositionLocalOf<() -> Unit> { {} }
 
 @Composable
 private fun keyboardModeTitle(mode: KeyboardMode): String = when (mode) {
@@ -1720,6 +1656,8 @@ private fun handleHardwareKeyEvent(
     onCopy: () -> Boolean,
     onPaste: () -> Boolean,
     onAction: (KeyAction) -> Unit,
+    onShowSettings: () -> Unit,
+    onShowHistory: () -> Unit,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
 
@@ -1728,6 +1666,15 @@ private fun handleHardwareKeyEvent(
     }
     if (event.isCtrlPressed && event.key == Key.V) {
         return onPaste()
+    }
+    // The other shortcuts of the iOS app, with Ctrl in place of Command.
+    if (event.isCtrlPressed && event.key == Key.Comma) {
+        onShowSettings()
+        return true
+    }
+    if (event.isCtrlPressed && event.key == Key.Y) {
+        onShowHistory()
+        return true
     }
     if (event.isCtrlPressed || event.isMetaPressed) {
         return false
@@ -1873,22 +1820,4 @@ private fun DrawScope.drawGearIcon(color: Color) {
             cap = StrokeCap.Round,
         )
     }
-}
-
-private fun DrawScope.drawClipboardIcon(color: Color) {
-    val stroke = 1.6.dp.toPx()
-    val w = size.width
-    val h = size.height
-    drawRect(
-        color = color,
-        topLeft = Offset(w * 0.20f, h * 0.18f),
-        size = androidx.compose.ui.geometry.Size(w * 0.60f, h * 0.72f),
-        style = Stroke(width = stroke, join = StrokeJoin.Round),
-    )
-    drawRect(
-        color = color,
-        topLeft = Offset(w * 0.34f, h * 0.08f),
-        size = androidx.compose.ui.geometry.Size(w * 0.32f, h * 0.14f),
-        style = Stroke(width = stroke, join = StrokeJoin.Round),
-    )
 }

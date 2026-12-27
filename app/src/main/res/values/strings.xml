@@ -25,7 +25,6 @@
     <string name="action_save">Save</string>
     <string name="action_create">Create</string>
     <string name="action_copy">Copy</string>
-    <string name="action_copy_exact">Copy exact</string>
     <string name="action_copy_decimal">Copy decimal</string>
     <string name="action_paste">Paste</string>
     <string name="action_use_answer">Use as input</string>
@@ -44,9 +43,9 @@
     <string name="outcome_for_any_integer">%1$s is any integer</string>
     <string name="outcome_for_any_real">%1$s can be any number</string>
     <string name="outcome_solve_for">Solve for</string>
-    <string name="form_expanded">Expanded</string>
-    <string name="form_factored">Factored</string>
-    <string name="form_simplified">Simplified</string>
+    <string name="form_expanded">Expanded form</string>
+    <string name="form_factored">Factored form</string>
+    <string name="form_simplified">Simplified form</string>
     <string name="form_combined">As one fraction</string>
 
     <!-- Errors -->
@@ -217,13 +216,13 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_copyright">Copyright (c) 2026 Kosuke Satake</string>
     <string name="settings_offline_note">Everything is worked out on this device. Nothing is sent anywhere, and there are no accounts, ads or tracking.</string>
-    <string name="settings_licence">Licence (GPL-3.0)</string>
-    <string name="settings_third_party">Third-party licences</string>
+    <string name="settings_licence">License (GPL-3.0)</string>
+    <string name="settings_third_party">Third-party licenses</string>
     <string name="settings_source_code">Source code</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_support">Support</string>
     <string name="licence_title">GNU General Public License v3.0</string>
-    <string name="third_party_title">Third-party licences</string>
+    <string name="third_party_title">Third-party licenses</string>
     <string name="third_party_read_apache">Read the Apache License 2.0</string>
     <string name="apache_licence_title">Apache License 2.0</string>
 
@@ -357,4 +356,6 @@
     <string name="settings_angle_footer">The degree sign always means degrees: cos(30°) is the same in both. Without it, cos(30) follows this setting.</string>
     <string name="settings_decimals_section">Decimals</string>
     <string name="settings_keyboard_footer">Which pages of keys the keyboard shows, as the modes of a calculator do. Every function can still be typed, and answers do not depend on the mode.</string>
+    <string name="paste_failed_title">Couldn\'t paste</string>
+    <string name="paste_failed_message">The text on the clipboard isn\'t a formula. Write a matrix as [[1,2],[3,4]].</string>
 </resources>

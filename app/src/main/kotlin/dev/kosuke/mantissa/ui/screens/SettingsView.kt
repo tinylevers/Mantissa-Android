@@ -93,7 +93,7 @@ fun SettingsView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.background),
+            .background(palette.groupedBackground),
     ) {
         // Header bar
         Row(
@@ -143,7 +143,7 @@ fun SettingsView(
                         .padding(14.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(palette.keyboardPanel)
+                        .background(palette.segmentTrack)
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -163,7 +163,13 @@ fun SettingsView(
             }
 
             SettingsSection(title = stringResource(R.string.settings_decimals_section)) {
-                DigitsRow(digits = decimalDigits, onSelect = onDecimalDigitsChange)
+                ChoiceRow(
+                    label = stringResource(R.string.settings_digits_label),
+                    choices = DIGIT_CHOICES,
+                    selection = decimalDigits,
+                    titleOf = Int::toString,
+                    onSelect = onDecimalDigitsChange,
+                )
             }
 
             // Keyboard mode section
@@ -190,21 +196,22 @@ fun SettingsView(
 
             // Language section
             SettingsSection(title = stringResource(R.string.settings_language_section)) {
-                Column {
-                    AppLanguage.entries.forEachIndexed { index, lang ->
-                        if (index > 0) HorizontalDivider(color = palette.divider)
-                        val title = when (lang) {
-                            AppLanguage.System -> stringResource(R.string.settings_language_system)
-                            AppLanguage.English -> stringResource(R.string.settings_language_english)
-                            AppLanguage.Japanese -> stringResource(R.string.settings_language_japanese)
+                val system = stringResource(R.string.settings_language_system)
+                val english = stringResource(R.string.settings_language_english)
+                val japanese = stringResource(R.string.settings_language_japanese)
+                ChoiceRow(
+                    label = stringResource(R.string.settings_language_section),
+                    choices = AppLanguage.entries,
+                    selection = language,
+                    titleOf = { choice ->
+                        when (choice) {
+                            AppLanguage.System -> system
+                            AppLanguage.English -> english
+                            AppLanguage.Japanese -> japanese
                         }
-                        RadioOptionRow(
-                            title = title,
-                            selected = language == lang,
-                            onClick = { onLanguageChange(lang) },
-                        )
-                    }
-                }
+                    },
+                    onSelect = onLanguageChange,
+                )
             }
 
             // About section
@@ -305,8 +312,7 @@ private fun SettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(palette.answerCard)
-                .border(1.dp, palette.divider, shape),
+                .background(palette.groupedCell),
         ) {
             content()
         }
@@ -334,7 +340,7 @@ private fun AngleOptionChip(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) palette.answerCard else Color.Transparent)
+            .background(if (selected) palette.segmentSelected else Color.Transparent)
             .clickable(
                 role = Role.RadioButton,
                 onClickLabel = label,
@@ -348,7 +354,7 @@ private fun AngleOptionChip(
     ) {
         Text(
             text = label,
-            color = if (selected) palette.accentText else palette.supportingText,
+            color = palette.primaryText,
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         )
@@ -358,10 +364,14 @@ private fun AngleOptionChip(
 /** The numbers of significant digits offered, as in the iOS app. A stored number outside them stays until one is picked. */
 private val DIGIT_CHOICES = listOf(6, 8, 10, 12, 15, 20, 30)
 
+/** A row that names the value in use and opens a menu of the others, as a picker in an iOS form does. */
 @Composable
-private fun DigitsRow(
-    digits: Int,
-    onSelect: (Int) -> Unit,
+private fun <T> ChoiceRow(
+    label: String,
+    choices: List<T>,
+    selection: T,
+    titleOf: (T) -> String,
+    onSelect: (T) -> Unit,
 ) {
     val palette = LocalMantissaPalette.current
     var expanded by remember { mutableStateOf(false) }
@@ -373,15 +383,16 @@ private fun DigitsRow(
                 .clickable(role = Role.DropdownList) { expanded = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = stringResource(R.string.settings_digits_label),
+                text = label,
                 color = palette.primaryText,
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "$digits ▾",
+                text = "${titleOf(selection)} ▾",
                 color = palette.accentText,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -389,10 +400,10 @@ private fun DigitsRow(
         }
         Box(modifier = Modifier.align(Alignment.BottomEnd)) {
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                for (choice in DIGIT_CHOICES) {
+                for (choice in choices) {
                     DropdownMenuItem(
-                        text = { Text(choice.toString()) },
-                        trailingIcon = if (choice == digits) {
+                        text = { Text(titleOf(choice)) },
+                        trailingIcon = if (choice == selection) {
                             { Text("✓") }
                         } else {
                             null
@@ -401,7 +412,7 @@ private fun DigitsRow(
                             expanded = false
                             onSelect(choice)
                         },
-                        modifier = Modifier.semantics { selected = choice == digits },
+                        modifier = Modifier.semantics { selected = choice == selection },
                     )
                 }
             }
@@ -536,7 +547,7 @@ private fun LicenceTextDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = palette.background,
+            color = palette.groupedBackground,
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -606,7 +617,7 @@ private fun ThirdPartyLicencesDialog(onDismiss: () -> Unit) {
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = palette.background,
+            color = palette.groupedBackground,
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -661,7 +672,7 @@ private fun ThirdPartyLicencesDialog(onDismiss: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(shape)
-                                .background(palette.answerCard)
+                                .background(palette.groupedCell)
                                 .border(1.dp, palette.divider, shape)
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),

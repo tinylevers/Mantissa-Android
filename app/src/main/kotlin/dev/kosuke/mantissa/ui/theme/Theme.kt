@@ -28,6 +28,10 @@ data class MantissaPalette(
     val supportingText: Color,
     val divider: Color,
     val emptySlotStroke: Color,
+    val groupedBackground: Color,
+    val groupedCell: Color,
+    val segmentTrack: Color,
+    val segmentSelected: Color,
     val graphGrid: Color,
     val graphAxis: Color,
     val curveColors: List<Color>,
@@ -36,52 +40,60 @@ data class MantissaPalette(
 )
 
 private val LightPalette = MantissaPalette(
-    background = Color(0xFFF7F7F8),
-    answerCard = Color(0xFFFFFFFF),
-    keyboardPanel = Color(0xFFECEEF0),
-    keyPlain = Color(0xFFE0E3E7),
-    keyNumber = Color(0xFFFFFFFF),
-    keyPressed = Color(0xFFCFD6DC),
-    accent = Color(0xFF007A78),
-    accentText = Color(0xFF006361),
-    accentTint = Color(0x1F007A78),
-    primaryText = Color(0xFF141619),
-    supportingText = Color(0x9E141619),
-    divider = Color(0x24141619),
+    background = Color(0xFFFFFFFF),
+    answerCard = Color(0xFFF2F2F7),
+    keyboardPanel = Color(0xFFF2F2F7),
+    keyPlain = Color(0xFFFFFFFF),
+    keyNumber = Color(0xFFE5E5EA),
+    keyPressed = Color(0xFFC7C7CC),
+    accent = Color(0xFF0B7F78),
+    accentText = Color(0xFF066C66),
+    accentTint = Color(0x240B7F78),
+    primaryText = Color(0xFF000000),
+    supportingText = Color(0x9E000000),
+    divider = Color(0x4A3C3C43),
     emptySlotStroke = Color(0x66141619),
-    graphGrid = Color(0x1A141619),
-    graphAxis = Color(0x8A141619),
+    groupedBackground = Color(0xFFF2F2F7),
+    groupedCell = Color(0xFFFFFFFF),
+    segmentTrack = Color(0x1F767680),
+    segmentSelected = Color(0xFFFFFFFF),
+    graphGrid = Color(0x2E3C3C43),
+    graphAxis = Color(0xB3000000),
     curveColors = listOf(
-        Color(0xFF007A78), // Teal
-        Color(0xFFC85A17), // Vermilion
-        Color(0xFF3E5CB8), // Cobalt
-        Color(0xFF8C3B8B), // Plum
+        Color(0xFF0B7F78), // Accent
+        Color(0xFF007AFF), // Blue
+        Color(0xFF34C759), // Green
+        Color(0xFFFF9500), // Orange
     ),
     starColor = Color(0xFFB87600),
     errorText = Color(0xFFB3261E),
 )
 
 private val DarkPalette = MantissaPalette(
-    background = Color(0xFF111315),
-    answerCard = Color(0xFF1C1F22),
-    keyboardPanel = Color(0xFF181B1E),
-    keyPlain = Color(0xFF262A2F),
-    keyNumber = Color(0xFF31363D),
-    keyPressed = Color(0xFF3F464F),
-    accent = Color(0xFF32B8B4),
-    accentText = Color(0xFF5CD6D2),
-    accentTint = Color(0x2E32B8B4),
-    primaryText = Color(0xFFF2F4F7),
-    supportingText = Color(0xA6F2F4F7),
-    divider = Color(0x2EF2F4F7),
+    background = Color(0xFF000000),
+    answerCard = Color(0xFF1C1C1E),
+    keyboardPanel = Color(0xFF1C1C1E),
+    keyPlain = Color(0xFF000000),
+    keyNumber = Color(0xFF2C2C2E),
+    keyPressed = Color(0xFF48484A),
+    accent = Color(0xFF4FD1C5),
+    accentText = Color(0xFF4FD1C5),
+    accentTint = Color(0x2E4FD1C5),
+    primaryText = Color(0xFFFFFFFF),
+    supportingText = Color(0x9EFFFFFF),
+    divider = Color(0x99545458),
     emptySlotStroke = Color(0x73F2F4F7),
-    graphGrid = Color(0x1FF2F4F7),
-    graphAxis = Color(0x8CF2F4F7),
+    groupedBackground = Color(0xFF1C1C1E),
+    groupedCell = Color(0xFF2C2C2E),
+    segmentTrack = Color(0x3D767680),
+    segmentSelected = Color(0xFF636366),
+    graphGrid = Color(0x38EBEBF5),
+    graphAxis = Color(0xB3FFFFFF),
     curveColors = listOf(
-        Color(0xFF45CEC9), // Bright teal
-        Color(0xFFFF9454), // Warm orange
-        Color(0xFF7CA4FF), // Light cobalt
-        Color(0xFFD98CE0), // Soft plum
+        Color(0xFF4FD1C5), // Accent
+        Color(0xFF0A84FF), // Blue
+        Color(0xFF30D158), // Green
+        Color(0xFFFF9F0A), // Orange
     ),
     starColor = Color(0xFFFFC145),
     errorText = Color(0xFFFF897D),

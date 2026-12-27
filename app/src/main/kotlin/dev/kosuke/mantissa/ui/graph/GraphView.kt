@@ -3,6 +3,7 @@ package dev.kosuke.mantissa.ui.graph
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -155,20 +158,45 @@ data class GraphModel(
             } else {
                 fittedViewport
             }
-            copy(fittedViewport = nextFitted, aspectSize = newAspect)
+            val nextViewport = viewportAtSameScale(width, height)
+            copy(
+                viewport = nextViewport,
+                fittedViewport = nextFitted,
+                points = if (nextViewport == viewport) points else computePoints(content, nextViewport),
+                aspectSize = newAspect,
+            )
         }
+    }
+
+    /**
+     * A window on curves in both unknowns has one scale for both axes. When the drawing changes size (the large graph,
+     * rotation) the window takes the new shape at that scale, so that a circle stays round.
+     */
+    private fun viewportAtSameScale(width: Double, height: Double): PlotViewport {
+        val oldWidth = aspectSize?.first
+        if (oldWidth == null || content.relations.isEmpty()) return viewport
+        val perPoint = viewport.width / oldWidth
+        val centreX = viewport.xMin + viewport.width * 0.5
+        val centreY = viewport.yMin + viewport.height * 0.5
+        val next = PlotViewport(
+            xMin = centreX - perPoint * width * 0.5,
+            xMax = centreX + perPoint * width * 0.5,
+            yMin = centreY - perPoint * height * 0.5,
+            yMax = centreY + perPoint * height * 0.5,
+        )
+        return if (isValidViewport(next)) next else viewport
     }
 
     fun selectingPoint(point: PlotPoint?): GraphModel = copy(selectedPoint = point, tracedPoint = null)
 
-    fun tracing(x: Double?): GraphModel {
-        if (x == null || !x.isFinite()) {
-            return copy(selectedPoint = null, tracedPoint = null)
-        }
-        val y = functions.firstNotNullOfOrNull { fn ->
-            fn.evaluate(x).takeIf { it.isFinite() }
-        }
-        return copy(selectedPoint = null, tracedPoint = y?.let { x to it })
+    /**
+     * The point at [x] on the curve that passes nearest the height [nearY] (graph units). Nothing changes where no
+     * function is defined.
+     */
+    fun tracing(x: Double, nearY: Double = 0.0): GraphModel {
+        if (!x.isFinite() || !nearY.isFinite()) return this
+        val y = functions.map { it.evaluate(x) }.filter { it.isFinite() }.minByOrNull { abs(it - nearY) } ?: return this
+        return copy(selectedPoint = null, tracedPoint = x to y)
     }
 
     internal fun transformedViewportOnly(
@@ -330,8 +358,13 @@ fun GraphView(
     val resetLabel = stringResource(R.string.action_reset_view)
     val expandLabel = stringResource(R.string.action_expand_graph)
     val closeLabel = stringResource(R.string.action_close_graph)
+    // The expand or close button and the reset button.
+    val buttonCount = if (if (isFullscreen) onCloseFullscreen != null else onExpand != null) 2 else 1
+    // Holding traces a curve y = f(x); a graph without one leaves the drag to panning.
+    val hasTraceableCurve = model.functions.isNotEmpty()
 
     val shape = RoundedCornerShape(14.dp)
+    val haptics = LocalHapticFeedback.current
     Box(
         modifier = modifier
             .clip(shape)
@@ -446,28 +479,42 @@ fun GraphView(
 
                         val gx = v.xMin + (tapOffset.x.toDouble() / w) * v.width
                         val gy = v.yMin + ((h - tapOffset.y.toDouble()) / h) * v.height
-                        var bestY: Double? = null
-                        var bestDelta = Double.POSITIVE_INFINITY
-                        for (fn in m.functions) {
-                            val y = fn.evaluate(gx)
-                            if (!y.isFinite()) continue
-                            val delta = abs(y - gy)
-                            if (delta < bestDelta) {
-                                bestDelta = delta
-                                bestY = y
-                            }
-                        }
-                        if (bestY != null) {
-                            val sy = (h - (bestY - v.yMin) / v.height * h).toFloat()
-                            if (abs(sy - tapOffset.y) < 40.dp.toPx()) {
-                                currentOnModelChange(m.copy(selectedPoint = null, tracedPoint = gx to bestY))
-                                return@detectTapGestures
-                            }
+                        val traced = m.tracing(gx, gy)
+                        val onCurve = traced.tracedPoint?.let { (_, y) ->
+                            abs((h - (y - v.yMin) / v.height * h).toFloat() - tapOffset.y) < 40.dp.toPx()
+                        } == true
+                        if (traced !== m && onCurve) {
+                            currentOnModelChange(traced)
+                            return@detectTapGestures
                         }
                         if (m.selectedPoint != null || m.tracedPoint != null) {
                             currentOnModelChange(m.copy(selectedPoint = null, tracedPoint = null))
                         }
                     }
+                }
+                .pointerInput(hasTraceableCurve) {
+                    // Hold, then drag: the point follows the finger along the curve and stays when the finger lifts.
+                    // Last in the chain, so that it sees the events first and the drag does not also pan.
+                    fun traceAt(position: Offset) {
+                        val m = currentModel
+                        val v = m.viewport
+                        if (size.width <= 0 || size.height <= 0 || !GraphModel.isValidViewport(v)) return
+                        val gx = v.xMin + position.x.toDouble() / size.width * v.width
+                        val gy = v.yMin + (size.height - position.y.toDouble()) / size.height * v.height
+                        val next = m.tracing(gx, gy)
+                        if (next != m) currentOnModelChange(next)
+                    }
+                    if (!hasTraceableCurve) return@pointerInput
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { position ->
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            traceAt(position)
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            traceAt(change.position)
+                        },
+                    )
                 },
         ) {
             val v = model.viewport
@@ -637,6 +684,7 @@ fun GraphView(
                     val text = "$labelName (${formatGraphNumber(selected.x)}, ${formatGraphNumber(selected.y)})"
                     drawCalloutChip(
                         anchor = anchor,
+                        buttonCount = buttonCount,
                         text = text,
                         anchorOffsetPx = 14.dp.toPx(),
                         textMeasurer = textMeasurer,
@@ -681,6 +729,7 @@ fun GraphView(
                     )
                     drawCalloutChip(
                         anchor = spot,
+                        buttonCount = buttonCount,
                         text = "(${formatGraphNumber(tx)}, ${formatGraphNumber(ty)})",
                         anchorOffsetPx = 20.dp.toPx(),
                         textMeasurer = textMeasurer,
@@ -923,8 +972,13 @@ private fun DrawScope.drawGridAndAxes(
     }
 }
 
+/**
+ * Draws the label of the point at [anchor]: above it, or below it when above there is no room or the [buttonCount]
+ * buttons in the top right corner would lie over it.
+ */
 private fun DrawScope.drawCalloutChip(
     anchor: Offset,
+    buttonCount: Int,
     text: String,
     anchorOffsetPx: Float,
     textMeasurer: TextMeasurer,
@@ -948,12 +1002,16 @@ private fun DrawScope.drawCalloutChip(
     val boxW = measured.size.width + hPad * 2f
     val boxH = measured.size.height + vPad * 2f
     val margin = 4.dp.toPx()
+    val originX = (anchor.x - boxW * 0.5f).coerceIn(margin, (size.width - boxW - margin).coerceAtLeast(margin))
+    // A button is 48 dp to the touch with a circle of 34 dp in it, 2 dp between two and 4 dp round them.
+    val buttonsBottom = 46.dp.toPx()
+    val buttonsStart = size.width - (4.dp + 48.dp * buttonCount + 2.dp * (buttonCount - 1)).toPx()
     var originY = anchor.y - boxH - anchorOffsetPx
-    if (originY < margin) {
+    if (originY < margin || (originY < buttonsBottom && originX + boxW > buttonsStart)) {
         originY = anchor.y + anchorOffsetPx
+        if (originX + boxW > buttonsStart) originY = originY.coerceAtLeast(buttonsBottom)
     }
     originY = originY.coerceIn(margin, (size.height - boxH - margin).coerceAtLeast(margin))
-    val originX = (anchor.x - boxW * 0.5f).coerceIn(margin, (size.width - boxW - margin).coerceAtLeast(margin))
     val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
     drawRoundRect(
         color = backgroundColor,

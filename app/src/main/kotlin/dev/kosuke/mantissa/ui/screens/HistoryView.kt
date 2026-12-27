@@ -1,14 +1,31 @@
 package dev.kosuke.mantissa.ui.screens
 
+import androidx.compose.runtime.mutableFloatStateOf
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.animate
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,8 +81,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -84,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.kosuke.mantissa.model.SolutionsDisplay
 import dev.kosuke.mantissa.R
 import dev.kosuke.mantissa.accessibility.SpokenMath
 import dev.kosuke.mantissa.core.MathEditor
@@ -310,7 +330,7 @@ fun HistoryView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.background),
+            .background(palette.groupedBackground),
     ) {
         // Header bar
         Row(
@@ -332,19 +352,6 @@ fun HistoryView(
                     .semantics { heading() },
             )
 
-            TextButton(
-                onClick = { showsClearConfirm = true },
-                enabled = hasUnsaved,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.history_clear),
-                    color = if (hasUnsaved) palette.errorText else palette.errorText.copy(alpha = 0.4f),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                )
-            }
-
             Box {
                 val moreLabel = stringResource(R.string.history_more_actions)
                 IconButton(
@@ -360,7 +367,7 @@ fun HistoryView(
                 DropdownMenu(
                     expanded = moreMenuExpanded,
                     onDismissRequest = { moreMenuExpanded = false },
-                    modifier = Modifier.background(palette.answerCard),
+                    modifier = Modifier.background(palette.groupedCell),
                 ) {
                     Text(
                         text = stringResource(R.string.history_group_by),
@@ -549,7 +556,7 @@ fun HistoryView(
                 DropdownMenu(
                     expanded = kindMenuExpanded,
                     onDismissRequest = { kindMenuExpanded = false },
-                    modifier = Modifier.background(palette.answerCard),
+                    modifier = Modifier.background(palette.groupedCell),
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -610,7 +617,7 @@ fun HistoryView(
                 DropdownMenu(
                     expanded = listMenuExpanded,
                     onDismissRequest = { listMenuExpanded = false },
-                    modifier = Modifier.background(palette.answerCard),
+                    modifier = Modifier.background(palette.groupedCell),
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -692,7 +699,8 @@ fun HistoryView(
                 HistorySearch.terms(filter.text).isEmpty()
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -740,7 +748,9 @@ fun HistoryView(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -764,6 +774,8 @@ fun HistoryView(
                                 onSelect = { onSelect(entry) },
                                 onToggleSaved = { onToggleSaved(entry.id) },
                                 onEdit = { editingEntryId = entry.id },
+                                onShare = { sharePlainText(context, entry.shareLine(graphLabel)) },
+                                onDelete = { onDelete(entry.id) },
                             )
                         }
                     }
@@ -784,10 +796,29 @@ fun HistoryView(
                                 onSelect = { onSelect(entry) },
                                 onToggleSaved = { onToggleSaved(entry.id) },
                                 onEdit = { editingEntryId = entry.id },
+                                onShare = { sharePlainText(context, entry.shareLine(graphLabel)) },
+                                onDelete = { onDelete(entry.id) },
                             )
                         }
                     }
                 }
+            }
+        }
+
+        // Clear history sits under the list, as on iOS.
+        HorizontalDivider(color = palette.divider)
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(
+                onClick = { showsClearConfirm = true },
+                enabled = hasUnsaved,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.history_clear),
+                    color = if (hasUnsaved) palette.errorText else palette.errorText.copy(alpha = 0.4f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -795,7 +826,7 @@ fun HistoryView(
     if (showsClearConfirm) {
         AlertDialog(
             onDismissRequest = { showsClearConfirm = false },
-            containerColor = palette.answerCard,
+            containerColor = palette.groupedCell,
             title = {
                 Text(
                     text = stringResource(R.string.history_clear_title),
@@ -888,7 +919,7 @@ fun HistoryView(
         }
         AlertDialog(
             onDismissRequest = { backupAlert = null },
-            containerColor = palette.answerCard,
+            containerColor = palette.groupedCell,
             title = {
                 Text(
                     text = alertTitle,
@@ -938,7 +969,7 @@ private fun SearchBar(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(palette.answerCard)
+            .background(palette.groupedCell)
             .border(1.dp, palette.divider, shape)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1035,7 +1066,7 @@ private fun FilterChip(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(shape)
-            .background(if (selected) palette.accentTint else palette.answerCard)
+            .background(if (selected) palette.accentTint else palette.groupedCell)
             .border(
                 width = 1.dp,
                 color = if (selected) palette.accent else palette.divider,
@@ -1076,7 +1107,7 @@ private fun FilterDropdownChip(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(shape)
-            .background(if (active) palette.accentTint else palette.answerCard)
+            .background(if (active) palette.accentTint else palette.groupedCell)
             .border(
                 width = 1.dp,
                 color = if (active) palette.accent else palette.divider,
@@ -1134,6 +1165,112 @@ private fun SectionHeader(title: String) {
     )
 }
 
+private val SwipeEditColor = Color(0xFF5856D6)
+private val SwipeDeleteColor = Color(0xFFD70015)
+private val SwipeButtonWidth = 76.dp
+
+private class SwipeAction(val label: String, val color: Color, val onClick: () -> Unit)
+
+/**
+ * The swipe actions of a row, as in a list on iOS: swiping reveals buttons behind the row, and swiping most of the way
+ * across performs the outermost one at once. [end] is listed from the inside out.
+ */
+@Composable
+private fun SwipeActionsRow(
+    shape: Shape,
+    start: SwipeAction,
+    end: List<SwipeAction>,
+    content: @Composable () -> Unit,
+) {
+    val buttonPx = with(LocalDensity.current) { SwipeButtonWidth.toPx() }
+    var offset by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    var width by remember { mutableIntStateOf(0) }
+    val endPx = buttonPx * end.size
+
+    suspend fun slideTo(target: Float) {
+        animate(offset, target) { value, _ -> offset = value }
+    }
+
+    fun close() {
+        scope.launch { slideTo(0f) }
+    }
+
+    suspend fun settle(velocity: Float) {
+        val x = offset
+        val full = width * 0.6f
+        // Where a flick would carry the row, so that a short quick swipe opens it too.
+        val flung = x + velocity * 0.1f
+        when {
+            x > full -> {
+                slideTo(0f)
+                start.onClick()
+            }
+            x > 0f && flung > buttonPx / 2 -> slideTo(buttonPx)
+            -x > maxOf(full, endPx) -> {
+                end.last().onClick()
+                slideTo(0f)
+            }
+            x < 0f && -flung > endPx / 2 -> slideTo(-endPx)
+            else -> slideTo(0f)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth().onSizeChanged { width = it.width }.clip(shape)) {
+        val x = offset
+        if (x != 0f) {
+            Row(
+                modifier = Modifier.matchParentSize(),
+                horizontalArrangement = if (x > 0f) Arrangement.Start else Arrangement.End,
+            ) {
+                for (action in if (x > 0f) listOf(start) else end) {
+                    Box(
+                        modifier = Modifier
+                            .width(SwipeButtonWidth)
+                            .fillMaxHeight()
+                            .background(action.color)
+                            .clickable(role = Role.Button) {
+                                close()
+                                action.onClick()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = action.label, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(offset.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        offset = (offset + delta).coerceIn(-width.toFloat(), width.toFloat())
+                    },
+                    onDragStopped = { velocity -> settle(velocity) },
+                ),
+        ) {
+            content()
+            // While the buttons are showing, a tap on the row puts them away.
+            if (x != 0f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) { detectTapGestures { close() } },
+                )
+            }
+        }
+    }
+}
+
+/** Sideways scrolling for a formula that does not fit; one that fits leaves the drag to the row. */
+@Composable
+private fun Modifier.scrollsIfLong(): Modifier {
+    val state = rememberScrollState()
+    return horizontalScroll(state, enabled = state.maxValue > 0)
+}
+
 @Composable
 private fun HistoryRow(
     entry: HistoryEntry,
@@ -1142,19 +1279,30 @@ private fun HistoryRow(
     onSelect: () -> Unit,
     onToggleSaved: () -> Unit,
     onEdit: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val palette = LocalMantissaPalette.current
     val resources = LocalResources.current
     val spoken = remember(entry, locale, listName, resources) { SpokenMath.text(entry, resources, listName) }
     val starLabel = stringResource(if (entry.isSaved) R.string.history_unsave else R.string.history_save)
     val editLabel = stringResource(R.string.history_edit)
+    val shareLabel = stringResource(R.string.history_share)
+    val deleteLabel = stringResource(R.string.history_delete_button)
     val shape = RoundedCornerShape(14.dp)
+    val haptics = LocalHapticFeedback.current
+    var showsMenu by remember { mutableStateOf(false) }
 
+    SwipeActionsRow(
+        shape = shape,
+        start = SwipeAction(starLabel, palette.accent, onToggleSaved),
+        end = listOf(SwipeAction(editLabel, SwipeEditColor, onEdit), SwipeAction(deleteLabel, SwipeDeleteColor, onDelete)),
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(palette.answerCard)
+            .background(palette.groupedCell)
             .border(1.dp, palette.divider, shape)
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1163,19 +1311,24 @@ private fun HistoryRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clickable(
+                .combinedClickable(
                     role = Role.Button,
                     onClickLabel = spoken,
                     onClick = onSelect,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        showsMenu = true
+                    },
                 )
                 .semantics(mergeDescendants = true) {
                     contentDescription = spoken
-                    customActions = listOf(
-                        CustomAccessibilityAction(editLabel) {
-                            onEdit()
-                            true
-                        },
-                    )
+                    customActions = listOf(editLabel to onEdit, shareLabel to onShare, deleteLabel to onDelete)
+                        .map { (label, action) ->
+                            CustomAccessibilityAction(label) {
+                                action()
+                                true
+                            }
+                        }
                 },
         ) {
             Column(
@@ -1183,7 +1336,7 @@ private fun HistoryRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 for (line in entry.lines) {
-                    Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    Box(modifier = Modifier.scrollsIfLong()) {
                         MathView(
                             nodes = line,
                             fontSize = 19.sp,
@@ -1199,7 +1352,7 @@ private fun HistoryRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(text = "≈", color = palette.supportingText, fontSize = 17.sp)
-                            Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            Box(modifier = Modifier.scrollsIfLong()) {
                                 MathView(
                                     nodes = entry.decimal,
                                     fontSize = 20.sp,
@@ -1223,9 +1376,9 @@ private fun HistoryRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(text = "=", color = palette.supportingText, fontSize = 17.sp)
-                            Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            Box(modifier = Modifier.scrollsIfLong()) {
                                 MathView(
-                                    nodes = entry.exact,
+                                    nodes = remember(entry.exact) { SolutionsDisplay.joiningWords(entry.exact) },
                                     fontSize = 20.sp,
                                     color = palette.accentText,
                                     spokenDescription = null,
@@ -1278,14 +1431,31 @@ private fun HistoryRow(
             }
         }
 
-        IconButton(
-            onClick = onEdit,
-            modifier = Modifier
-                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics { contentDescription = editLabel },
+    }
+        DropdownMenu(
+            expanded = showsMenu,
+            onDismissRequest = { showsMenu = false },
+            modifier = Modifier.background(palette.groupedCell),
         ) {
-            Canvas(modifier = Modifier.size(18.dp)) {
-                drawEditIcon(color = palette.supportingText)
+            val items = listOf(
+                editLabel to onEdit,
+                starLabel to onToggleSaved,
+                shareLabel to onShare,
+                deleteLabel to onDelete,
+            )
+            for ((label, action) in items) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            color = if (label == deleteLabel) palette.errorText else palette.primaryText,
+                        )
+                    },
+                    onClick = {
+                        showsMenu = false
+                        action()
+                    },
+                )
             }
         }
     }
@@ -1330,7 +1500,7 @@ private fun HistoryEntryEditorDialog(
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = palette.background,
+                color = palette.groupedBackground,
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -1377,7 +1547,7 @@ private fun HistoryEntryEditorDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(palette.answerCard)
+                                .background(palette.groupedCell)
                                 .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1425,7 +1595,7 @@ private fun HistoryEntryEditorDialog(
                                         Text(text = "=", color = palette.supportingText, fontSize = 16.sp)
                                         Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                                             MathView(
-                                                nodes = entry.exact,
+                                                nodes = remember(entry.exact) { SolutionsDisplay.joiningWords(entry.exact) },
                                                 fontSize = 19.sp,
                                                 color = palette.accentText,
                                                 spokenDescription = null,
@@ -1474,7 +1644,7 @@ private fun HistoryEntryEditorDialog(
                                     .fillMaxWidth()
                                     .heightIn(min = 76.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.answerCard)
+                                    .background(palette.groupedCell)
                                     .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
                                     .semantics { contentDescription = notePlaceholder },
                                 decorationBox = { innerTextField ->
@@ -1504,7 +1674,7 @@ private fun HistoryEntryEditorDialog(
                                     .fillMaxWidth()
                                     .heightIn(min = 52.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.answerCard)
+                                    .background(palette.groupedCell)
                                     .border(1.dp, palette.divider, RoundedCornerShape(12.dp))
                                     .toggleable(
                                         value = entry.isSaved,
@@ -1553,7 +1723,7 @@ private fun HistoryEntryEditorDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.answerCard)
+                                    .background(palette.groupedCell)
                                     .border(1.dp, palette.divider, RoundedCornerShape(12.dp)),
                             ) {
                                 ListChoiceRow(
@@ -1653,7 +1823,7 @@ private fun HistoryEntryEditorDialog(
     if (showsDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showsDeleteConfirm = false },
-            containerColor = palette.answerCard,
+            containerColor = palette.groupedCell,
             title = {
                 Text(
                     text = stringResource(R.string.history_delete_confirm_title),
@@ -1778,7 +1948,7 @@ private fun HistoryListsDialog(
                     .widthIn(max = 480.dp)
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = palette.background,
+                color = palette.groupedBackground,
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -1831,7 +2001,7 @@ private fun HistoryListsDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.answerCard)
+                                    .background(palette.groupedCell)
                                     .border(1.dp, palette.divider, RoundedCornerShape(12.dp)),
                             ) {
                                 val deleteListDesc = stringResource(R.string.history_delete_list)
@@ -1940,7 +2110,7 @@ private fun HistoryListsDialog(
     deletingList?.let { target ->
         AlertDialog(
             onDismissRequest = { deletingListId = null },
-            containerColor = palette.answerCard,
+            containerColor = palette.groupedCell,
             title = {
                 Text(
                     text = stringResource(R.string.history_list_delete_title, target.name),
@@ -2001,7 +2171,7 @@ private fun ListNameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = palette.answerCard,
+        containerColor = palette.groupedCell,
         title = {
             Text(
                 text = title,
@@ -2030,7 +2200,7 @@ private fun ListNameDialog(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(palette.background)
+                        .background(palette.groupedBackground)
                         .border(1.dp, palette.divider, RoundedCornerShape(10.dp))
                         .semantics { contentDescription = placeholder },
                     decorationBox = { innerTextField ->
@@ -2246,32 +2416,6 @@ private fun DrawScope.drawStarIcon(
             style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round),
         )
     }
-}
-
-private fun DrawScope.drawEditIcon(color: Color) {
-    val stroke = 1.6.dp.toPx()
-    val w = size.width
-    val h = size.height
-    val path = Path().apply {
-        moveTo(w * 0.18f, h * 0.82f)
-        lineTo(w * 0.24f, h * 0.58f)
-        lineTo(w * 0.68f, h * 0.14f)
-        lineTo(w * 0.86f, h * 0.32f)
-        lineTo(w * 0.42f, h * 0.76f)
-        close()
-    }
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(width = stroke, join = StrokeJoin.Round),
-    )
-    drawLine(
-        color = color,
-        start = Offset(w * 0.58f, h * 0.24f),
-        end = Offset(w * 0.76f, h * 0.42f),
-        strokeWidth = stroke,
-        cap = StrokeCap.Round,
-    )
 }
 
 private fun DrawScope.drawOverflowDots(color: Color) {

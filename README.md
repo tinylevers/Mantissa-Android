@@ -7,8 +7,21 @@ A free, fully offline scientific and graphing calculator for Android (Kotlin + J
 
 ## Differences from the iOS app
 
-- A history backup made by either app is imported by the other. The folders of iOS 1.3.0 appear as lists here.
-- The graph shows points when tapped; it has no hold-and-drag trace and no audio graph.
+The app follows the iOS baseline above, with the fixes of later iOS releases. What differs:
+
+Features of iOS 1.3.0 that are not here yet:
+
+- Saving into a folder chosen while calculating. A history backup from iOS 1.3.0 is imported, and its folders appear as lists.
+- Undo and redo of the formula.
+- Copying a formula or an answer as LaTeX.
+- The line under the formula that names a function's arguments.
+
+Differences that come from the platform:
+
+- The graph has no audio graph, which is a feature of iOS's screen reader.
+- Curves of a graph always differ by dashes as well as colour, because Android has no "Differentiate Without Colour" setting.
+- On a tablet, History and Settings open as dialogs where the iPad shows popovers.
+- Keyboard shortcuts use Ctrl where the iOS app uses Command.
 - The history and settings take part in Android's own backup.
 
 ## Privacy

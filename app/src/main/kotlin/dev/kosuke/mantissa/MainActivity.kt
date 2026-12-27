@@ -109,6 +109,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun editorStateFile(): File = File(cacheDir, EDITOR_STATE_FILE)
 
+    override fun onStop() {
+        // What was just worked out is written at once: leaving the app may be the last thing it does.
+        viewModel.appModel.flushRecording()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         reconcileLanguageFromAppLocales()

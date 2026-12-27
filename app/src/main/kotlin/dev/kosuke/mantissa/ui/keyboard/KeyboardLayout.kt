@@ -1,5 +1,6 @@
 package dev.kosuke.mantissa.ui.keyboard
 
+import dev.kosuke.mantissa.ui.math.isMathVariable
 import dev.kosuke.mantissa.core.CalculusKind
 import dev.kosuke.mantissa.core.MatrixChange
 import dev.kosuke.mantissa.model.KeyAction
@@ -11,6 +12,9 @@ import java.util.Locale
  */
 sealed class KeyGlyph {
     data class Text(val text: String) : KeyGlyph()
+
+    /** The letter of a variable, drawn as it is in a formula. */
+    data class Variable(val text: String) : KeyGlyph()
     data object Fraction : KeyGlyph()
     data object Root : KeyGlyph()
     data object Power : KeyGlyph()
@@ -690,7 +694,7 @@ object KeyboardLayout {
         alternates: List<KeySpec.Alternate> = emptyList(),
     ): KeySpec = KeySpec(
         id = text,
-        glyph = KeyGlyph.Text(text),
+        glyph = if (text.isMathVariable()) KeyGlyph.Variable(text) else KeyGlyph.Text(text),
         actions = listOf(KeyAction.Symbol(text)),
         alternates = alternates,
         tone = tone,

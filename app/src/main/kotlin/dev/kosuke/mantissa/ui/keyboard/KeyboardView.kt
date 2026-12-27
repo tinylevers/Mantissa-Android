@@ -1,5 +1,8 @@
 package dev.kosuke.mantissa.ui.keyboard
 
+import dev.kosuke.mantissa.ui.math.isMathVariable
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -399,7 +402,12 @@ private fun ControlButton(
         Text(
             text = label,
             color = tint,
-            fontSize = 17.sp,
+            // Arrows and the delete sign are drawn larger than the words, as iOS draws its symbols.
+            fontSize = when {
+                label == "↵" -> 28.sp // the font draws this one small
+                label.length == 1 -> 22.sp
+                else -> 17.sp
+            },
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             modifier = Modifier.clearAndSetSemantics {},
@@ -457,7 +465,7 @@ private fun <T> PageTabStrip(
             .heightIn(min = 48.dp)
             .height(48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(palette.keyPlain.copy(alpha = 0.65f)),
+            .background(palette.segmentTrack),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (item in items) {
@@ -479,7 +487,7 @@ private fun <T> PageTabStrip(
                     }
                     .padding(2.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (isSelected) palette.keyNumber else Color.Transparent),
+                    .background(if (isSelected) palette.segmentSelected else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -584,7 +592,6 @@ private fun TextKeyGrid(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(rowHeight)
-                                    .clip(RoundedCornerShape(6.dp))
                                     .background(if (shifted) palette.accentTint else palette.keyPlain)
                                     .clickable(
                                         role = Role.Button,
@@ -651,7 +658,6 @@ private fun KeyCell(
             spec = spec,
             isPressed = isPressed,
             modifier = modifier
-                .clip(RoundedCornerShape(6.dp))
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -781,7 +787,6 @@ private fun HeldKeyCell(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
             .onSizeChanged { keySize = it }
             .onGloballyPositioned { keyLeftInWindow = it.positionInWindow().x }
             .pointerInput(spec) {
@@ -891,7 +896,7 @@ private fun AlternatesPopupContent(
         modifier = Modifier
             .shadow(elevation = 8.dp, shape = shape)
             .clip(shape)
-            .background(palette.answerCard)
+            .background(palette.groupedCell)
             .border(1.dp, palette.divider, shape)
             .padding(4.dp),
     ) {
@@ -955,6 +960,8 @@ private fun PopupOptionCell(
                 text = localizedAlternateTitle(option.title),
                 color = textColor,
                 fontSize = textSize,
+                fontFamily = if (option.title.isMathVariable()) FontFamily.Serif else null,
+                fontStyle = if (option.title.isMathVariable()) FontStyle.Italic else null,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1003,6 +1010,17 @@ private fun GlyphView(
     color: Color,
 ) {
     when (glyph) {
+        is KeyGlyph.Variable -> {
+            Text(
+                text = glyph.text,
+                color = color,
+                fontSize = 23.sp,
+                fontFamily = FontFamily.Serif,
+                fontStyle = FontStyle.Italic,
+                maxLines = 1,
+            )
+        }
+
         is KeyGlyph.Text -> {
             val size = when {
                 glyph.text.length >= 7 -> 12.sp

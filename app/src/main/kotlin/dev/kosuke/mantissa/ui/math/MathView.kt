@@ -1,5 +1,10 @@
 package dev.kosuke.mantissa.ui.math
 
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -9,10 +14,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -218,6 +226,7 @@ fun MathView(
     reduceMotion: Boolean = false,
     spokenDescription: String? = null,
     onCursorTap: ((MathCursor) -> Unit)? = null,
+    onLongPress: () -> Unit = {},
 ) {
     val palette = LocalMantissaPalette.current
     val resolvedColor = if (color != Color.Unspecified) color else palette.primaryText
@@ -230,6 +239,7 @@ fun MathView(
     val address = if (onCursorTap != null) LineAddress(line = lineIndex) else null
     val registry = if (onCursorTap != null) remember { CaretSpotRegistry() } else null
     val currentOnCursorTap by rememberUpdatedState(onCursorTap)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentLineIndex by rememberUpdatedState(lineIndex)
 
     var rootModifier = modifier
@@ -242,11 +252,14 @@ fun MathView(
         rootModifier = rootModifier
             .onGloballyPositioned { registry.rootCoordinates = it }
             .pointerInput(registry) {
-                detectTapGestures { tapOffset ->
-                    val target = registry.nearestCursor(tapOffset)
-                        ?: MathCursor(line = currentLineIndex, path = emptyList(), offset = 0)
-                    currentOnCursorTap?.invoke(target)
-                }
+                detectTapGestures(
+                    onLongPress = { currentOnLongPress() },
+                    onTap = { tapOffset ->
+                        val target = registry.nearestCursor(tapOffset)
+                            ?: MathCursor(line = currentLineIndex, path = emptyList(), offset = 0)
+                        currentOnCursorTap?.invoke(target)
+                    },
+                )
             }
     }
 
@@ -1141,21 +1154,34 @@ private fun SymbolView(
     hideSemantics: Boolean,
 ) {
     val isOperation = text in SPACED_SYMBOLS && !(isSign && (text == "+" || text == "−"))
-    val hPadPx = if (isOperation) {
-        with(LocalDensity.current) { (fontSize.toPx() * 0.20f).roundToInt().coerceAtLeast(1) }
+    // A slanted letter leans out of its box a little.
+    val padding = if (isOperation) 0.20f else if (text.isMathVariable()) 0.025f else 0f
+    val hPadPx = if (padding > 0f) {
+        with(LocalDensity.current) { (fontSize.toPx() * padding).roundToInt().coerceAtLeast(1) }
     } else {
         0
     }
     val textModifier = if (hideSemantics) Modifier.clearAndSetSemantics {} else Modifier
+    val isVariable = text.isMathVariable()
+    // The axis of the upright font, measured from its baseline, so that a letter in the other font stands on the same line.
+    val measurer = rememberTextMeasurer()
+    val upright = LocalTextStyle.current.merge(TextStyle(fontSize = fontSize, fontFeatureSettings = "tnum"))
+    val axisAboveBaseline = if (isVariable) {
+        remember(upright) { measurer.measure("0", upright).let { it.firstBaseline - it.size.height / 2f } }
+    } else {
+        0f
+    }
     Layout(
         content = {
             Text(
                 text = text,
                 color = textColor,
                 fontSize = fontSize,
+                fontFamily = if (isVariable) FontFamily.Serif else null,
+                fontStyle = if (isVariable) FontStyle.Italic else null,
                 maxLines = 1,
                 softWrap = false,
-                style = TextStyle(fontFeatureSettings = "tnum"),
+                style = LocalTextStyle.current.merge(TextStyle(fontFeatureSettings = "tnum")),
                 modifier = textModifier,
             )
         },
@@ -1168,11 +1194,21 @@ private fun SymbolView(
                 maxHeight = Constraints.Infinity,
             ),
         )
+        val axis = if (isVariable) (p[FirstBaseline] - axisAboveBaseline).roundToInt() else p.height / 2
         val totalWidth = p.width + hPadPx * 2
-        layout(totalWidth, p.height, alignmentLines = mapOf(MathAxis to p.height / 2)) {
+        layout(totalWidth, p.height, alignmentLines = mapOf(MathAxis to axis)) {
             p.placeRelative(hPadPx, 0)
         }
     }
+}
+
+/**
+ * A single Latin or small Greek letter stands for a number (a variable, `e`, `i`) and is set in an italic serif, as in a
+ * textbook, so that the letter x cannot be taken for the times sign. π is left upright.
+ */
+fun String.isMathVariable(): Boolean {
+    val letter = singleOrNull() ?: return false
+    return letter != 'π' && (letter in 'a'..'z' || letter in 'A'..'Z' || letter in 'α'..'ω')
 }
 
 @Composable
@@ -1209,6 +1245,9 @@ private fun WordText(
     }
 }
 
+/** Set round the line with the cursor, so that whatever scrolls it can bring the cursor into view. */
+val LocalCaretRequester = compositionLocalOf<BringIntoViewRequester?> { null }
+
 @Composable
 private fun CaretCursor(
     fontSize: TextUnit,
@@ -1232,7 +1271,9 @@ private fun CaretCursor(
         )
         animated
     }
+    val requester = LocalCaretRequester.current
     Layout(
+        modifier = if (requester != null) Modifier.bringIntoViewRequester(requester) else Modifier,
         content = {
             Box(
                 modifier = Modifier

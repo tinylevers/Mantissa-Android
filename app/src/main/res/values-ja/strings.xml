@@ -25,7 +25,6 @@
     <string name="action_save">保存</string>
     <string name="action_create">作成</string>
     <string name="action_copy">コピー</string>
-    <string name="action_copy_exact">厳密値をコピー</string>
     <string name="action_copy_decimal">小数をコピー</string>
     <string name="action_paste">貼り付け</string>
     <string name="action_use_answer">入力に使う</string>
@@ -44,9 +43,9 @@
     <string name="outcome_for_any_integer">%1$s は任意の整数です</string>
     <string name="outcome_for_any_real">%1$s は任意の数です</string>
     <string name="outcome_solve_for">解く変数</string>
-    <string name="form_expanded">展開</string>
-    <string name="form_factored">因数分解</string>
-    <string name="form_simplified">約分・簡約</string>
+    <string name="form_expanded">展開した形</string>
+    <string name="form_factored">因数分解した形</string>
+    <string name="form_simplified">約分した形</string>
     <string name="form_combined">1 つの分数にまとめる</string>
 
     <!-- Errors -->
@@ -357,4 +356,6 @@
     <string name="settings_angle_footer">度の記号 ° はつねに度を表すので，cos(30°) はどちらでも同じです．記号がない cos(30) はこの設定に従います．</string>
     <string name="settings_decimals_section">小数</string>
     <string name="settings_keyboard_footer">キーボードにどのページを出すかを，関数電卓のモードのように切り替えます．どの関数も入力できますし，答えはモードによって変わりません．</string>
+    <string name="paste_failed_title">貼り付けられません</string>
+    <string name="paste_failed_message">クリップボードの文字列は式として読めません．行列は [[1,2],[3,4]] と書きます．</string>
 </resources>

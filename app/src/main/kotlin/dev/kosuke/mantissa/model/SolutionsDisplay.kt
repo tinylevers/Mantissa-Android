@@ -283,7 +283,57 @@ data class SolutionsDisplay(
             }
         }
 
-        private fun textNodes(text: String): List<MathNode> = text.map { MathNode.Symbol(it.toString()) }
+        /** Words among the nodes of an answer: a symbol to a word, not to a letter, which would set it as a variable. */
+        private fun textNodes(text: String): List<MathNode> {
+            val nodes = ArrayList<MathNode>()
+            val word = StringBuilder()
+            fun endWord() {
+                if (word.isNotEmpty()) nodes.add(MathNode.Symbol(word.toString()))
+                word.clear()
+            }
+            for (character in text) {
+                if (character.isLetter()) {
+                    word.append(character)
+                } else {
+                    endWord()
+                    nodes.add(MathNode.Symbol(character.toString()))
+                }
+            }
+            endWord()
+            return nodes
+        }
+
+        /**
+         * An answer recorded by an earlier version has its words spelled one letter to a symbol (`No solution`,
+         * `Count = 8`); this puts them together. A word there is known by a space beside its letters, or by being the
+         * whole answer; the letters of a product (`2ab`) have neither.
+         */
+        fun joiningWords(nodes: List<MathNode>): List<MathNode> {
+            fun letter(index: Int): String? =
+                (nodes[index] as? MathNode.Symbol)?.text?.takeIf { it.length == 1 && it[0].isLetter() }
+            val space = MathNode.Symbol(" ")
+            val whole = nodes.plainText
+            if (whole == "True" || whole == "False") return listOf(MathNode.Symbol(whole))
+            val joined = ArrayList<MathNode>()
+            var start = 0
+            while (start < nodes.size) {
+                var end = start
+                val word = StringBuilder()
+                while (end < nodes.size) {
+                    word.append(letter(end) ?: break)
+                    end += 1
+                }
+                val spaced = (start > 0 && nodes[start - 1] == space) || (end < nodes.size && nodes[end] == space)
+                if (end - start > 1 && spaced) {
+                    joined.add(MathNode.Symbol(word.toString()))
+                    start = end
+                } else {
+                    joined.add(nodes[start])
+                    start += 1
+                }
+            }
+            return joined
+        }
 
         private fun joinedNodes(parts: List<List<MathNode>>, separator: List<MathNode>): List<MathNode> {
             val result = ArrayList<MathNode>()

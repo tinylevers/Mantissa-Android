@@ -47,7 +47,11 @@ object GraphAccessibility {
             )
         }
 
-        for (marked in model.points.take(MAX_MARKED_POINTS)) {
+        // `points` reaches beyond the window, for panning; what is said is what is on screen.
+        val shown = model.points.filter {
+            it.x in viewport.xMin..viewport.xMax && it.y in viewport.yMin..viewport.yMax
+        }
+        for (marked in shown.take(MAX_MARKED_POINTS)) {
             val coords = formatPoint(marked.x, marked.y, resources)
             val sentenceId = when (marked.kind) {
                 PlotPoint.Kind.Root -> R.string.graph_summary_root_at

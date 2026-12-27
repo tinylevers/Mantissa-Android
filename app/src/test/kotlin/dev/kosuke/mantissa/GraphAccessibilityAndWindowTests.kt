@@ -17,6 +17,36 @@ class GraphAccessibilityAndWindowTests {
         GraphModel.create(Calculator().plotContent(text))
 
     @Test
+    fun aCircleStaysRoundWhenTheGraphChangesSize() {
+        val card = graph("x^2+y^2=25").resized(900.0, 600.0)
+        val large = card.resized(900.0, 1800.0)
+        assertEquals(large.viewport.width / 900.0, large.viewport.height / 1800.0, 1e-9)
+        assertEquals(card.viewport.width, large.viewport.width, 1e-9)
+
+        val back = large.resized(900.0, 600.0)
+        assertEquals(card.viewport.xMin, back.viewport.xMin, 1e-9)
+        assertEquals(card.viewport.yMax, back.viewport.yMax, 1e-9)
+
+        val function = graph("x^2").resized(900.0, 600.0)
+        assertEquals(function.viewport, function.resized(900.0, 1800.0).viewport)
+    }
+
+    @Test
+    fun theSummarySaysOnlyThePointsOnScreen() {
+        // The root at 14 and the minimum at (8, −36) are outside the window.
+        val parabola = graph("(x-2)(x-14)")
+        val viewport = parabola.viewport.copy(xMin = -1.0, xMax = 4.0, yMin = -5.0, yMax = 40.0)
+        val summary = GraphAccessibility.spokenSummary(
+            parabola.copy(viewport = viewport),
+            XmlSpeechResources(Locale.ENGLISH),
+        )
+        assertTrue(summary.contains("(2, 0)"), summary)
+        assertTrue(summary.contains("(0, 28)"), summary)
+        assertFalse(summary.contains("(14, 0)"), summary)
+        assertFalse(summary.contains("Minimum"), summary)
+    }
+
+    @Test
     fun graphSummaryInEnglishAndJapanese() {
         val en = XmlSpeechResources(Locale.ENGLISH)
         val ja = XmlSpeechResources(Locale.JAPANESE)

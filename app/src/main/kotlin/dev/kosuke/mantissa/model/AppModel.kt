@@ -93,7 +93,6 @@ data class CalculatorUiState(
     val historyEntries: List<HistoryEntry> = emptyList(),
     val historyLists: List<HistoryList> = emptyList(),
     val historyGrouping: HistoryGrouping = HistoryGrouping.Day,
-    val preferDecimal: Boolean = false,
     val isEvaluating: Boolean = false,
 )
 
@@ -108,6 +107,7 @@ class AppModel(
     private val computeDispatcher: CoroutineDispatcher = deepStackDispatcher,
     private val incompleteDelayMs: Long = 700L,
     private val recordDelayMs: Long = 1200L,
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     data class Answer(
         val exact: List<MathNode>,
@@ -168,6 +168,27 @@ class AppModel(
     private var evaluationJob: Job? = null
     private var recordingJob: Job? = null
 
+    /** A problem and its answer, as the history keeps them. */
+    private data class Recording(
+        val lines: List<List<MathNode>>,
+        val exact: List<MathNode>,
+        val decimal: List<MathNode>?,
+    )
+
+    /** What waits to be written to the history, and what was written last. */
+    private var pendingRecording: Recording? = null
+    private var lastRecording: Recording? = null
+
+    /** The text of a problem put back from the history: looking at it again does not record it again. */
+    private var reopenedText: String? = null
+
+    /** The entry the last recording made, which the next one replaces if the formula has only been typed on. */
+    private var replaceable: String? = null
+    private var lastEditMillis = 0L
+
+    /** Keeps two writers of the history in order. Taken before [stateLock], never while holding it. */
+    private val recordLock = Any()
+
     private val _uiState = MutableStateFlow(
         CalculatorUiState(
             lines = _editor.lines,
@@ -221,20 +242,30 @@ class AppModel(
         }
 
     fun press(action: KeyAction) {
-        synchronized(stateLock) {
-            keepingNesting(rejected = Unit) { perform(action) }
-        }
-        refresh()
+        press(listOf(action))
     }
 
     fun press(actions: List<KeyAction>) {
         if (actions.isEmpty()) return
-        synchronized(stateLock) {
+        val changed = change {
             for (action in actions) {
                 keepingNesting(rejected = Unit) { perform(action) }
             }
         }
-        refresh()
+        // Moving the cursor alone works nothing out again and records nothing.
+        if (changed) refresh() else syncEditorSnapshot()
+    }
+
+    /** Runs [edit] and notes whether it changed anything but the cursor. */
+    private fun change(edit: () -> Unit): Boolean = synchronized(stateLock) {
+        val before = _editor.lines.map { it.toList() }
+        edit()
+        if (_editor.lines == before) return false
+        reopenedText = null
+        val time = now()
+        if (time - lastEditMillis > TYPING_PAUSE_MILLIS) replaceable = null
+        lastEditMillis = time
+        true
     }
 
     fun moveCursor(target: MathCursor) {
@@ -247,7 +278,8 @@ class AppModel(
     }
 
     fun clearAll() {
-        synchronized(stateLock) {
+        flushRecording()
+        change {
             _editor.clear()
             _solveFor = null
         }
@@ -262,16 +294,20 @@ class AppModel(
     }
 
     fun open(entry: HistoryEntry) {
+        flushRecording()
         synchronized(stateLock) {
             _editor = MathEditor(initialLines = entry.lines)
             _solveFor = null
+            reopenedText = _editor.text
+            replaceable = null
         }
         refresh()
     }
 
     fun paste(text: String): Boolean {
-        val pasted = synchronized(stateLock) {
-            keepingNesting(rejected = false) { _editor.paste(text) }
+        var pasted = false
+        change {
+            pasted = keepingNesting(rejected = false) { _editor.paste(text) }
         }
         if (pasted) {
             refresh()
@@ -294,6 +330,8 @@ class AppModel(
         synchronized(stateLock) {
             _editor = MathEditor(initialLines = decodedLines)
             _solveFor = null
+            // The formula brought back was recorded when it was typed.
+            reopenedText = _editor.text
         }
         refresh()
         return true
@@ -305,10 +343,12 @@ class AppModel(
             current.answer.forms.firstOrNull()?.nodes ?: emptyList()
         }
         if (nodes.isEmpty()) return
-        synchronized(stateLock) {
+        flushRecording()
+        change {
             _editor = MathEditor(initialLines = listOf(nodes))
             _solveFor = null
         }
+        synchronized(stateLock) { replaceable = null }
         refresh()
     }
 
@@ -348,10 +388,6 @@ class AppModel(
     fun setLanguage(language: AppLanguage) {
         storage.language = language
         _uiState.update { it.copy(language = language) }
-    }
-
-    fun togglePreferDecimal() {
-        _uiState.update { it.copy(preferDecimal = !it.preferDecimal) }
     }
 
     fun toggleHistorySaved(id: String) {
@@ -551,6 +587,7 @@ class AppModel(
             recordingJob?.cancel()
             evaluationJob = null
             recordingJob = null
+            pendingRecording = null
             evalGeneration += 1L
             val currentState = _uiState.value
             snapshot = RefreshSnapshot(
@@ -568,6 +605,8 @@ class AppModel(
             )
 
             if (snapshot.text.isEmpty()) {
+                lastRecording = null
+                replaceable = null
                 _uiState.update {
                     it.copy(
                         lines = snapshot.lines,
@@ -692,27 +731,53 @@ class AppModel(
         }
         if (!records) return
 
+        val exact = when (outcome) {
+            is Outcome.AnswerValue -> outcome.answer.exact.ifEmpty {
+                outcome.answer.forms.firstOrNull()?.nodes ?: emptyList()
+            }
+            is Outcome.SolutionsValue -> outcome.solutions.summary(outcomeWords)
+            else -> emptyList()
+        }
+        val decimal = (outcome as? Outcome.AnswerValue)?.answer?.decimal
+        val waiting = Recording(lines = lines, exact = exact, decimal = decimal)
+
         synchronized(stateLock) {
             if (evalGeneration != generation) return
             recordingJob?.cancel()
+            if (waiting == lastRecording || _editor.text == reopenedText) return
+            pendingRecording = waiting
             recordingJob = scope.launch {
                 delay(recordDelayMs)
-                if (!isActive || !isCurrentGeneration(generation)) return@launch
-                val exact = when (outcome) {
-                    is Outcome.AnswerValue -> outcome.answer.exact.ifEmpty {
-                        outcome.answer.forms.firstOrNull()?.nodes ?: emptyList()
-                    }
-                    is Outcome.SolutionsValue -> outcome.solutions.summary(outcomeWords)
-                    else -> emptyList()
-                }
-                val decimal = (outcome as? Outcome.AnswerValue)?.answer?.decimal
                 // Recording parses the line and rewrites the whole file, so it stays off the main thread.
-                withContext(NonCancellable + computeDispatcher) {
-                    history.record(lines = lines, exact = exact, decimal = decimal)
-                    syncHistorySnapshot()
-                }
+                withContext(NonCancellable + computeDispatcher) { flushRecording() }
             }
         }
+    }
+
+    /**
+     * Writes what is waiting to go into the history: after a moment's rest, before what is on the screen is
+     * replaced, when the history is opened and when the app is left. Without the last three, a problem cleared
+     * or left within the moment would never be kept.
+     */
+    fun flushRecording() {
+        synchronized(recordLock) {
+            val waiting: Recording
+            val replacing: String?
+            synchronized(stateLock) {
+                waiting = pendingRecording ?: return
+                pendingRecording = null
+                lastRecording = waiting
+                replacing = replaceable
+            }
+            val added = history.record(
+                lines = waiting.lines,
+                exact = waiting.exact,
+                decimal = waiting.decimal,
+                replacing = replacing,
+            )
+            synchronized(stateLock) { replaceable = added }
+        }
+        syncHistorySnapshot()
     }
 
     private data class EditorSnapshot(
@@ -743,6 +808,9 @@ class AppModel(
     )
 
     companion object {
+        /** After this long without a change, what was on the screen counts as finished and stays in the history. */
+        private const val TYPING_PAUSE_MILLIS = 30_000L
+
         fun computeOutcome(
             text: String,
             calculator: Calculator,

@@ -3,6 +3,7 @@ package dev.kosuke.mantissa.model
 import dev.kosuke.mantissa.core.JsonReader
 import dev.kosuke.mantissa.core.MathEditor
 import dev.kosuke.mantissa.core.MathNode
+import dev.kosuke.mantissa.core.TypedOn
 import dev.kosuke.mantissa.core.parserText
 import dev.kosuke.mantissa.core.plainText
 import dev.kosuke.mantissa.core.text
@@ -78,16 +79,32 @@ class HistoryStore(
         load()
     }
 
+    /**
+     * Remembers a solved problem, newest first, and gives its id when it is a new entry.
+     *
+     * [replacing] is the entry made for this formula while it was only half typed: it gives way if it has been
+     * typed on and nothing has been done to it since (no star, no note, not moved into a list).
+     */
     fun record(
         lines: List<List<MathNode>>,
         exact: List<MathNode>,
         decimal: List<MathNode>?,
         timestampMillis: Long = System.currentTimeMillis(),
-    ) {
+        replacing: String? = null,
+    ): String? {
         synchronized(lock) {
             val copiedLines = lines.map { it.toList() }
             val copiedExact = exact.toList()
             val copiedDecimal = decimal?.toList()
+            val halfTyped = _entries.indexOfFirst { it.id == replacing }
+            if (halfTyped >= 0) {
+                val old = _entries[halfTyped]
+                if (!old.isSaved && old.note == null && old.listId == null &&
+                    TypedOn.isTypedOn(old.lines, copiedLines)
+                ) {
+                    _entries.removeAt(halfTyped)
+                }
+            }
             val text = MathEditor(copiedLines).text
             val isGraphOnly = copiedExact.isEmpty() && copiedDecimal == null
             val kind = HistoryKind.of(text, isGraphOnly)
@@ -118,6 +135,7 @@ class HistoryStore(
             trim()
             searchCache.clear()
             save()
+            return if (existingIndex < 0) entry.id else null
         }
     }
 

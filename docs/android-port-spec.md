@@ -47,7 +47,7 @@ Build native Android UI following iOS feature parity ([`docs/`](https://github.c
 - `MathView` (Compose Canvas typesetting of `MathNode` tree with cursor and selection)
 - `GraphView` (Compose Canvas pan/pinch zoom, curve/contour drawing, tappable roots/extrema/intersections)
 - Maths Keyboard (7 pages: Basic, Functions, Trig, Calculus, Matrix, Statistics, Probability; 3 modes: Standard, Matrix, Stat; long-press slide alternatives)
-- Result & Solutions display (exact + decimal toggle, expanded/factored forms, regression/statistics reports)
+- Result & Solutions display (exact answer with its decimal below, expanded/factored forms, regression/statistics reports)
 - History (on-device persistence, search/save/clear)
 - Settings (angle unit, significant digits, keyboard mode, in-app language EN/JA)
 - Responsive layouts (`WindowSizeClass`: phone single-column vs tablet split keys + side-by-side graph/history)
