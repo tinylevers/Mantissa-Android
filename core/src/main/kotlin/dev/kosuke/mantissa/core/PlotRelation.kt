@@ -15,7 +15,10 @@ class PlotRelation(
         GreaterOrEqual,
     }
 
-    val evaluate: PlaneFunction = DoubleCompiler.compilePlane(expression)
+    /** The value with what rounding may have done to it, for where the relation is read along a graph. */
+    internal val bounded: BoundedFunction = DoubleCompiler.compileBounded(expression)
+
+    val evaluate: PlaneFunction = { x, y -> bounded(Bounded.exact(x), Bounded.exact(y)).value }
 
     val isRegion: Boolean
         get() = kind != Kind.Equal

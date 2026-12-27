@@ -44,9 +44,9 @@ object PlotAnalysis {
                 points.add(PlotPoint(kind = PlotPoint.Kind.Root, x = root, y = 0.0, functionIndex = index))
             }
 
-            for (extremum in extremaOf(f, data)) {
+            for (extremum in extremaOf(function, data)) {
                 // An extremum touching the x axis is a root without a sign change (such as x^2 at 0).
-                if (abs(extremum.y) < 1e-9 && roots.none { abs(it - extremum.x) < 1e-6 }) {
+                if (extremum.touchesAxis && roots.none { abs(it - extremum.x) < 1e-6 }) {
                     points.add(PlotPoint(kind = PlotPoint.Kind.Root, x = extremum.x, y = 0.0, functionIndex = index))
                 }
                 points.add(
@@ -71,8 +71,15 @@ object PlotAnalysis {
             for (first in 0 until functions.size) {
                 for (second in (first + 1) until functions.size) {
                     val f = functions[first].evaluate
-                    val g = functions[second].evaluate
-                    val difference: RealFunction = { x -> f(x) - g(x) }
+                    val upper = functions[first].bounded
+                    val lower = functions[second].bounded
+                    // Two ways of writing one function differ only by rounding, which is no crossing.
+                    val difference: RealFunction = { x ->
+                        val a = upper(x)
+                        val b = lower(x)
+                        val rounding = Math.ulp(1.0) * (abs(a.value) + abs(b.value))
+                        Bounded.settled(a.value - b.value, a.error + b.error + rounding).value
+                    }
                     val data = samplesOf(difference, from = from, to = to, count = samples)
                     for (x in rootsOf(difference, data)) {
                         val y = f(x)
@@ -116,7 +123,7 @@ object PlotAnalysis {
         functions.forEachIndexed { functionIndex, function ->
             for (relation in relations) {
                 if (relation.isRegion) continue
-                val along: RealFunction = { x -> relation.evaluate(x, function.evaluate(x)) }
+                val along: RealFunction = { x -> relation.bounded(Bounded.exact(x), function.bounded(x)).value }
                 for (x in rootsOf(along, samplesOf(along, from = from, to = to, count = samples))) {
                     val y = function.evaluate(x)
                     if (y.isFinite()) {
@@ -155,26 +162,16 @@ object PlotAnalysis {
     }
 
     private fun rootsOf(f: RealFunction, data: List<Sample>): List<Double> {
-        val roots = ArrayList<Double>()
+        val roots = ArrayList(zeroSampleRoots(data))
         fun add(x: Double) {
             if (roots.none { abs(it - x) < 1e-9 * maxOf(1.0, abs(x)) }) {
                 roots.add(x)
             }
         }
-        // A run of zero samples is a value that underflowed, or a curve lying along the axis, not a set of roots.
-        fun isIsolatedZero(index: Int): Boolean =
-            data[index].y == 0.0 &&
-                (index == 0 || data[index - 1].y != 0.0) &&
-                (index == data.lastIndex || data[index + 1].y != 0.0)
         for (index in 0 until data.size - 1) {
             val p = data[index]
             val q = data[index + 1]
-            if (!p.y.isFinite() || !q.y.isFinite()) continue
-            if (p.y == 0.0) {
-                if (isIsolatedZero(index)) add(p.x)
-                continue
-            }
-            if (!((p.y < 0.0 && q.y > 0.0) || (p.y > 0.0 && q.y < 0.0))) continue
+            if (!p.y.isFinite() || !q.y.isFinite() || !changesSign(p.y, q.y)) continue
 
             var low = p.x
             var high = q.x
@@ -198,13 +195,41 @@ object PlotAnalysis {
             }
             val x = lerp(low, high, 0.5)
             val y = f(x)
-            // Reject poles where sign changes across an asymptote without values shrinking toward zero.
-            if (y.isFinite() && abs(y) <= 1e-6 * maxOf(abs(p.y), abs(q.y)) + 1e-9) {
+            // Reject poles where sign changes across an asymptote without values shrinking toward zero. Small is meant
+            // next to the values on either side: Γ is 10⁻⁵⁰ between its poles far to the left, and has no root there.
+            if (y.isFinite() && abs(y) <= 1e-6 * maxOf(abs(p.y), abs(q.y))) {
                 add(x)
             }
         }
-        if (data.isNotEmpty() && isIsolatedZero(data.lastIndex)) {
-            add(data.last().x)
+        return roots
+    }
+
+    private fun changesSign(a: Double, b: Double): Boolean = (a < 0.0 && b > 0.0) || (a > 0.0 && b < 0.0)
+
+    /**
+     * The roots that samples land on. One sample that is zero is a root. A run of them is a function that is zero over a
+     * stretch (`max(x, 0)`, `floor x`, a value that underflows), where there is no one point to mark; only a short run that
+     * the function crosses, as rounding makes around a root of high order, is one root in its middle.
+     */
+    private fun zeroSampleRoots(data: List<Sample>): List<Double> {
+        val longestCrossing = data.size / 50
+        val roots = ArrayList<Double>()
+        var index = 0
+        while (index < data.size) {
+            if (data[index].y != 0.0) {
+                index += 1
+                continue
+            }
+            var end = index
+            while (end + 1 < data.size && data[end + 1].y == 0.0) end += 1
+            if (end == index) {
+                roots.add(data[index].x)
+            } else if (end - index < longestCrossing && index > 0 && end + 1 < data.size &&
+                changesSign(data[index - 1].y, data[end + 1].y)
+            ) {
+                roots.add((data[index].x + data[end].x) / 2.0)
+            }
+            index = end + 1
         }
         return roots
     }
@@ -213,9 +238,18 @@ object PlotAnalysis {
         val x: Double,
         val y: Double,
         val isMaximum: Boolean,
+        /** Zero as far as the values around it go: not merely small, as `10⁻¹⁰ cos x` is everywhere. */
+        val touchesAxis: Boolean,
     )
 
-    private fun extremaOf(f: RealFunction, data: List<Sample>): List<Extremum> {
+    private fun extremaOf(function: PlotFunction, data: List<Sample>): List<Extremum> {
+        val f = function.evaluate
+        // Whether the peak differs from the value at x by more than rounding can account for. A curve that is level
+        // (sin²x + cos²x) goes up and down by a unit in the last place all along, and none of that is an extremum.
+        fun standsOut(peak: Bounded, x: Double): Boolean {
+            val side = function.bounded(x)
+            return abs(peak.value - side.value) > peak.error + side.error
+        }
         val found = ArrayList<Extremum>()
         if (data.size < 3) return found
         var previousSign = 0.0
@@ -239,6 +273,8 @@ object PlotAnalysis {
                 val x = goldenSection(f, from = low, to = high, maximizing = isMaximum)
                 val y = f(x)
                 if (!y.isFinite() || abs(y) >= 1e12) continue
+                val peak = function.bounded(x)
+                if (!standsOut(peak, low) || !standsOut(peak, high)) continue
 
                 // Confirm steadiness in a tiny neighbourhood so poles are not mistaken for extrema.
                 val halfSpan = if ((high - low).isFinite()) (high - low) * 0.5 else (high * 0.5 - low * 0.5)
@@ -252,7 +288,8 @@ object PlotAnalysis {
                     continue
                 }
                 if (found.any { abs(it.x - x) < 1e-7 * maxOf(1.0, abs(x)) }) continue
-                found.add(Extremum(x = x, y = y, isMaximum = isMaximum))
+                val touchesAxis = abs(y) < 1e-9 && abs(y) <= 1e-6 * maxOf(abs(f(low)), abs(f(high)))
+                found.add(Extremum(x = x, y = y, isMaximum = isMaximum, touchesAxis = touchesAxis))
             } finally {
                 previousSign = sign
                 previousStart = index

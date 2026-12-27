@@ -30,27 +30,51 @@ typealias RealFunction = (Double) -> Double
 typealias PlaneFunction = (Double, Double) -> Double
 
 /**
+ * A value in [Double] with a bound on what rounding may have done to it. Terms that cancel to no more than their bound are
+ * zero as far as this arithmetic can tell, and are taken as zero: `sin²x + cos²x − 1` otherwise comes out as ±10⁻¹⁶ here
+ * and there, which draws a ragged line with thousands of roots. Only sums are settled like this; nothing else cancels.
+ */
+internal class Bounded(val value: Double, val error: Double) {
+    companion object {
+        fun exact(value: Double) = Bounded(value, 0.0)
+
+        fun settled(value: Double, error: Double) =
+            Bounded(if (abs(value) <= error && error.isFinite()) 0.0 else value, error)
+    }
+}
+
+internal typealias BoundedFunction = (Bounded, Bounded) -> Bounded
+
+/**
  * Compiles an exact [Expr] into a fast [Double] closure for graph sampling and analysis.
  * This is the only place in `:core` where [Double] is used for plotted outputs; no exact result comes from here.
  */
 internal object DoubleCompiler {
     private val SQRT_PI: Double = sqrt(PI)
     private const val EXACT_DOUBLE_INTEGER_LIMIT: Double = 4503599627370496.0 // 2^52
+    private val EPSILON: Double = Math.ulp(1.0)
 
     fun compile(expression: Expr, variable: String = "x"): RealFunction {
-        val plane = compilePlane(expression, x = variable, y = null)
-        return { x -> plane(x, Double.NaN) }
+        val bounded = compileBounded(expression, x = variable, y = null)
+        return { x -> bounded(Bounded.exact(x), Bounded.exact(Double.NaN)).value }
     }
 
     /** Compiles [expression] as a function of two variables; any other symbol evaluates to `NaN`. */
-    fun compilePlane(expression: Expr, x: String = "x", y: String? = "y"): PlaneFunction =
+    fun compilePlane(expression: Expr, x: String = "x", y: String? = "y"): PlaneFunction {
+        val bounded = compileBounded(expression, x = x, y = y)
+        return { a, b -> bounded(Bounded.exact(a), Bounded.exact(b)).value }
+    }
+
+    /** The same with the bound carried along, for what takes the value of one function into another. */
+    fun compileBounded(expression: Expr, x: String = "x", y: String? = "y"): BoundedFunction =
         compile(expression, xVar = x, yVar = y)
 
-    private fun compile(expression: Expr, xVar: String, yVar: String?): PlaneFunction {
+    private fun compile(expression: Expr, xVar: String, yVar: String?): BoundedFunction {
         return when (expression) {
             is Expr.Number -> {
                 val number = double(expression.value)
-                val fn: PlaneFunction = { _, _ -> number }
+                val constant = Bounded(number, if (expression.value.isInteger) 0.0 else EPSILON * abs(number))
+                val fn: BoundedFunction = { _, _ -> constant }
                 fn
             }
 
@@ -62,32 +86,49 @@ internal object DoubleCompiler {
                     MathConstant.Infinity -> Double.POSITIVE_INFINITY
                     MathConstant.I -> Double.NaN
                 }
-                val fn: PlaneFunction = { _, _ -> number }
+                val constant = Bounded(number, if (number.isFinite()) EPSILON * number else 0.0)
+                val fn: BoundedFunction = { _, _ -> constant }
                 fn
             }
 
             is Expr.Symbol -> when (expression.name) {
                 xVar -> { x, _ -> x }
                 yVar -> { _, y -> y }
-                else -> { _, _ -> Double.NaN }
+                else -> { _, _ -> Bounded.exact(Double.NaN) }
             }
 
             is Expr.Sum -> {
                 val parts = expression.terms.map { compile(it, xVar, yVar) }
-                val fn: PlaneFunction = { x, y ->
+                // Adding n numbers one by one rounds n − 1 times, each by at most half a unit in the last place of the
+                // sizes added.
+                val roundings = maxOf(2, parts.size) / 2.0
+                val fn: BoundedFunction = { x, y ->
                     var total = 0.0
-                    for (part in parts) total += part(x, y)
-                    total
+                    var size = 0.0
+                    var inherited = 0.0
+                    for (part in parts) {
+                        val term = part(x, y)
+                        total += term.value
+                        size += abs(term.value)
+                        inherited += term.error
+                    }
+                    Bounded.settled(total, inherited + EPSILON * roundings * size)
                 }
                 fn
             }
 
             is Expr.Product -> {
                 val parts = expression.factors.map { compile(it, xVar, yVar) }
-                val fn: PlaneFunction = { x, y ->
+                val fn: BoundedFunction = { x, y ->
                     var result = 1.0
-                    for (part in parts) result *= part(x, y)
-                    result
+                    var error = 0.0
+                    for (part in parts) {
+                        val factor = part(x, y)
+                        error = abs(result) * factor.error + abs(factor.value) * error + error * factor.error
+                        result *= factor.value
+                        error += EPSILON * abs(result)
+                    }
+                    Bounded(result, error)
                 }
                 fn
             }
@@ -101,31 +142,50 @@ internal object DoubleCompiler {
         }
     }
 
+    /**
+     * [g] of a value that is itself uncertain: how far [g] moves over the uncertainty, plus the rounding of its result. A
+     * large value that the uncertainty moves by as much as itself is next to a pole, where this says nothing: it is left
+     * out, so that a sum does not take the pole for a cancellation.
+     */
+    private fun through(argument: Bounded, g: (Double) -> Double): Bounded {
+        val value = g(argument.value)
+        var error = EPSILON * abs(value)
+        if (argument.error > 0.0) {
+            val spread = maxOf(
+                abs(g(argument.value + argument.error) - value),
+                abs(g(argument.value - argument.error) - value),
+            )
+            if (spread.isFinite() && spread <= maxOf(abs(value) / 2.0, 1.0)) error += spread
+        }
+        return Bounded(value, error)
+    }
+
+    private fun unary(f: BoundedFunction, g: (Double) -> Double): BoundedFunction = { x, y -> through(f(x, y), g) }
+
+    /** A function that only rounds its own result: a step function, or one of whole numbers. */
+    private fun plain(value: Double): Bounded = Bounded(value, EPSILON * abs(value))
+
     /** `0^-1` is undefined, not an infinity that later turns `1 / (1 / 0)` into `0`. */
     private fun finiteOrUndefined(value: Double): Double = if (value.isInfinite()) Double.NaN else value
 
     private fun double(value: Rational): Double =
         BigDecimal.fromRational(value, precision = 20).doubleValue
 
-    private fun power(base: PlaneFunction, exponent: Expr, xVar: String, yVar: String?): PlaneFunction {
+    private fun power(base: BoundedFunction, exponent: Expr, xVar: String, yVar: String?): BoundedFunction {
         if (exponent is Expr.Number) {
             val value = exponent.value
             if (value.isInteger) {
                 val whole = value.numerator.asInt
                 if (whole != null) {
                     val n = whole.toDouble()
-                    return { x, y ->
-                        val b = base(x, y)
-                        if (b.isNaN()) Double.NaN else finiteOrUndefined(b.pow(n))
-                    }
+                    return unary(base) { b -> if (b.isNaN()) Double.NaN else finiteOrUndefined(b.pow(n)) }
                 }
             }
             // A rational power: an odd root of a negative number is real, an even root is not.
             val p = double(value)
             val oddDenominator = !value.denominator.isEven
             val oddNumerator = !value.numerator.isEven
-            return { x, y ->
-                val b = base(x, y)
+            return unary(base) { b ->
                 if (b.isNaN()) {
                     Double.NaN
                 } else if (b >= 0.0) {
@@ -139,9 +199,7 @@ internal object DoubleCompiler {
             }
         }
         val powerFn = compile(exponent, xVar, yVar)
-        return { x, y ->
-            val b = base(x, y)
-            val p = powerFn(x, y)
+        val raise = { b: Double, p: Double ->
             if (b.isNaN() || p.isNaN()) {
                 Double.NaN
             } else if (b >= 0.0 || (p.isFinite() && p == truncate(p))) {
@@ -150,91 +208,96 @@ internal object DoubleCompiler {
                 Double.NaN
             }
         }
+        return { x, y ->
+            val b = base(x, y)
+            val p = powerFn(x, y)
+            val inBase = through(b) { raise(it, p.value) }
+            val inExponent = through(p) { raise(b.value, it) }
+            Bounded(inBase.value, inBase.error + inExponent.error)
+        }
     }
 
-    private fun apply(function: MathFunction, arguments: List<PlaneFunction>): PlaneFunction {
+    private fun apply(function: MathFunction, arguments: List<BoundedFunction>): BoundedFunction {
         val f = arguments[0]
         return when (function) {
-            MathFunction.Sin -> { x, y -> sin(f(x, y)) }
-            MathFunction.Cos -> { x, y -> cos(f(x, y)) }
-            MathFunction.Tan -> { x, y -> tan(f(x, y)) }
-            MathFunction.Asin -> { x, y -> asin(f(x, y)) }
-            MathFunction.Acos -> { x, y -> acos(f(x, y)) }
-            MathFunction.Atan -> { x, y -> atan(f(x, y)) }
-            MathFunction.Sinh -> { x, y -> sinh(f(x, y)) }
-            MathFunction.Cosh -> { x, y -> cosh(f(x, y)) }
-            MathFunction.Tanh -> { x, y -> tanh(f(x, y)) }
-            MathFunction.Asinh -> { x, y -> asinh(f(x, y)) }
-            MathFunction.Acosh -> { x, y -> acosh(f(x, y)) }
-            MathFunction.Atanh -> { x, y -> atanh(f(x, y)) }
-            MathFunction.Ln -> { x, y ->
-                val v = f(x, y)
-                if (v > 0.0) ln(v) else Double.NaN
-            }
+            MathFunction.Sin -> unary(f) { sin(it) }
+            MathFunction.Cos -> unary(f) { cos(it) }
+            MathFunction.Tan -> unary(f) { tan(it) }
+            MathFunction.Asin -> unary(f) { asin(it) }
+            MathFunction.Acos -> unary(f) { acos(it) }
+            MathFunction.Atan -> unary(f) { atan(it) }
+            MathFunction.Sinh -> unary(f) { sinh(it) }
+            MathFunction.Cosh -> unary(f) { cosh(it) }
+            MathFunction.Tanh -> unary(f) { tanh(it) }
+            MathFunction.Asinh -> unary(f) { asinh(it) }
+            MathFunction.Acosh -> unary(f) { acosh(it) }
+            MathFunction.Atanh -> unary(f) { atanh(it) }
+            MathFunction.Ln -> unary(f) { if (it > 0.0) ln(it) else Double.NaN }
             MathFunction.Log -> {
                 val base = arguments[1]
                 { x, y ->
-                    val value = f(x, y)
-                    val radix = base(x, y)
-                    if (value > 0.0 && radix > 0.0) ln(value) / ln(radix) else Double.NaN
+                    val radix = base(x, y).value
+                    through(f(x, y)) { if (it > 0.0 && radix > 0.0) ln(it) / ln(radix) else Double.NaN }
                 }
             }
-            MathFunction.Abs -> { x, y -> abs(f(x, y)) }
-            MathFunction.Floor -> { x, y -> floor(f(x, y)) }
-            MathFunction.Ceil -> { x, y -> ceil(f(x, y)) }
-            MathFunction.Round -> { x, y -> roundHalfAwayFromZero(f(x, y)) }
+            MathFunction.Abs -> unary(f) { abs(it) }
+            MathFunction.Floor -> { x, y -> plain(floor(f(x, y).value)) }
+            MathFunction.Ceil -> { x, y -> plain(ceil(f(x, y).value)) }
+            MathFunction.Round -> { x, y -> plain(roundHalfAwayFromZero(f(x, y).value)) }
             MathFunction.Factorial -> { x, y ->
-                val n = f(x, y)
-                if (n >= 0.0 && n == truncate(n) && n <= 170.0) tgamma(n + 1.0) else Double.NaN
+                val n = f(x, y).value
+                plain(if (n >= 0.0 && n == truncate(n) && n <= 170.0) tgamma(n + 1.0) else Double.NaN)
             }
             MathFunction.Combinations, MathFunction.Permutations -> {
                 val r = arguments[1]
                 { x, y ->
-                    val n = f(x, y)
-                    val k = r(x, y)
+                    val n = f(x, y).value
+                    val k = r(x, y).value
                     if (n >= 0.0 && k >= 0.0 && k <= n && n == truncate(n) && k == truncate(k) && n <= 170.0) {
                         val permutations = tgamma(n + 1.0) / tgamma(n - k + 1.0)
-                        if (function == MathFunction.Permutations) permutations else permutations / tgamma(k + 1.0)
+                        plain(
+                            if (function == MathFunction.Permutations) permutations else permutations / tgamma(k + 1.0),
+                        )
                     } else {
-                        Double.NaN
+                        Bounded.exact(Double.NaN)
                     }
                 }
             }
-            MathFunction.Erf -> { x, y -> erf(f(x, y)) }
-            MathFunction.Erfc -> { x, y -> SpecialDouble.erfc(f(x, y)) }
-            MathFunction.Probit -> { x, y -> NormalDouble.quantile(f(x, y)) }
-            MathFunction.Gamma -> { x, y -> tgamma(f(x, y)) }
+            MathFunction.Erf -> unary(f) { erf(it) }
+            MathFunction.Erfc -> unary(f) { SpecialDouble.erfc(it) }
+            MathFunction.Probit -> unary(f) { NormalDouble.quantile(it) }
+            MathFunction.Gamma -> unary(f) { tgamma(it) }
             MathFunction.Gammainc -> {
                 val argument = arguments[1]
-                { x, y -> SpecialDouble.gamma(f(x, y), argument(x, y)).first }
+                { x, y -> plain(SpecialDouble.gamma(f(x, y).value, argument(x, y).value).first) }
             }
             MathFunction.Gammaincinv -> {
                 val probability = arguments[1]
-                { x, y -> SpecialDouble.inverseGamma(f(x, y), probability(x, y)) }
+                { x, y -> plain(SpecialDouble.inverseGamma(f(x, y).value, probability(x, y).value)) }
             }
             MathFunction.Betainc -> {
                 val a = arguments[1]
                 val b = arguments[2]
                 { x, y ->
-                    val t = f(x, y)
-                    SpecialDouble.beta(t, 1.0 - t, a(x, y), b(x, y)).first
+                    val t = f(x, y).value
+                    plain(SpecialDouble.beta(t, 1.0 - t, a(x, y).value, b(x, y).value).first)
                 }
             }
             MathFunction.Betaincinv -> {
                 val a = arguments[1]
                 val b = arguments[2]
-                { x, y -> SpecialDouble.inverseBeta(f(x, y), a(x, y), b(x, y)) }
+                { x, y -> plain(SpecialDouble.inverseBeta(f(x, y).value, a(x, y).value, b(x, y).value)) }
             }
             MathFunction.Gcd, MathFunction.Lcm -> {
                 val other = arguments[1]
                 { x, y ->
-                    val a = f(x, y)
-                    val b = other(x, y)
+                    val a = f(x, y).value
+                    val b = other(x, y).value
                     if (!a.isFinite() || !b.isFinite() ||
                         a != truncate(a) || b != truncate(b) ||
                         abs(a) >= 1e15 || abs(b) >= 1e15
                     ) {
-                        Double.NaN
+                        Bounded.exact(Double.NaN)
                     } else {
                         val p0 = abs(a).toLong()
                         val q0 = abs(b).toLong()
@@ -245,13 +308,15 @@ internal object DoubleCompiler {
                             p = q
                             q = remainder
                         }
-                        if (function == MathFunction.Gcd) {
-                            p.toDouble()
-                        } else if (p == 0L) {
-                            0.0
-                        } else {
-                            (p0 / p).toDouble() * q0.toDouble()
-                        }
+                        plain(
+                            if (function == MathFunction.Gcd) {
+                                p.toDouble()
+                            } else if (p == 0L) {
+                                0.0
+                            } else {
+                                (p0 / p).toDouble() * q0.toDouble()
+                            },
+                        )
                     }
                 }
             }

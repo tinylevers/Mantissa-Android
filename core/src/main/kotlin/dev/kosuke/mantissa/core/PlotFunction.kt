@@ -4,7 +4,12 @@ package dev.kosuke.mantissa.core
  * A function of `x` that can be drawn: its exact [expression] and compiled [Double] evaluator.
  */
 class PlotFunction(val expression: Expr) {
-    val evaluate: RealFunction = DoubleCompiler.compile(expression)
+    private val compiled = DoubleCompiler.compileBounded(expression, y = null)
+
+    /** The value with what rounding may have done to it. */
+    internal val bounded: (Double) -> Bounded = { x -> compiled(Bounded.exact(x), Bounded.exact(Double.NaN)) }
+
+    val evaluate: RealFunction = { x -> bounded(x).value }
 }
 
 /**
