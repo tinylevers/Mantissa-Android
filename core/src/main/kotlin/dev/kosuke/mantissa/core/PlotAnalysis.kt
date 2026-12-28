@@ -267,6 +267,10 @@ object PlotAnalysis {
             try {
                 if (previousSign == 0.0 || sign == previousSign) continue
 
+                // Several samples of zero between the fall and the rise are a value that underflows, or a function
+                // that is zero over a stretch: there is no one point to mark.
+                if (index - previousStart >= 2 && data[previousStart + 1].y == 0.0 && a.y == 0.0) continue
+
                 val isMaximum = previousSign > 0.0
                 val low = data[previousStart].x
                 val high = b.x

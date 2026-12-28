@@ -45,6 +45,17 @@ class PlotFlatTests {
         }
     }
 
+    /** Near a root of very high order the value underflows to zero, and no point of that stretch is the root. */
+    @Test
+    fun anUnderflowingStretchHasNoRootAtAnArbitraryPoint() {
+        for (text in listOf("(x+1)^300", "(x-2)^400", "max(abs(x)-1,0)")) {
+            for ((from, to) in windows) {
+                val found = points(text, from, to).filter { it.kind != PlotPoint.Kind.YIntercept }
+                assertEquals(emptyList<PlotPoint>(), found, "$text from $from to $to")
+            }
+        }
+    }
+
     @Test
     fun aLevelCurveHasNoExtrema() {
         for (text in listOf(
