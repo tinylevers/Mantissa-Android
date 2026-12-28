@@ -18,6 +18,12 @@ enum class LimitSide {
 fun Expr.limit(variable: String, point: LimitPoint, side: LimitSide = LimitSide.Both): Expr =
     LimitEngine(this, variable).limit(point, side)
 
+private val specialFunctions = setOf(
+    MathFunction.Factorial, MathFunction.Combinations, MathFunction.Permutations, MathFunction.Erf, MathFunction.Erfc,
+    MathFunction.Probit, MathFunction.Gamma, MathFunction.Gammainc, MathFunction.Gammaincinv, MathFunction.Betainc,
+    MathFunction.Betaincinv,
+)
+
 private class LimitEngine(
     private val expression: Expr,
     private val variable: String,
@@ -28,6 +34,9 @@ private class LimitEngine(
 
         /** Still moving one way, too slowly to say where to: not the same as having no limit. */
         data object Creeps : Behaviour()
+
+        /** Values that could not be computed although the expression may well have them. */
+        data object OutOfReach : Behaviour()
         data object Unclear : Behaviour()
     }
 
@@ -47,12 +56,24 @@ private class LimitEngine(
                 val results = ArrayList<Behaviour>()
                 for (s in sides) {
                     // A side where the expression is not defined at all does not count (sqrt(x) at 0 is from the right).
-                    // Nearer distances are tried where it grows too fast to be computed close in (`e^(1/x)`).
+                    // Nearer distances are tried where it grows too fast to be computed close in (`e^(1/x)`); a side that
+                    // cannot be computed for any reason but its domain is not left out (`sin(e^(1/x))` from the right).
                     val direction = if (s == LimitSide.Right) 1 else -1
+                    var behaviour: Behaviour? = null
+                    var isOutsideDomain = true
                     for (scales in listOf(listOf(-8, -14, -20, -30), listOf(-2, -3, -4, -5))) {
-                        val values = sequence(exponents = scales, from = target, direction = direction) ?: continue
-                        results.add(followed(values, target, direction, scaleIsOutward = false))
-                        break
+                        try {
+                            val values = sequence(exponents = scales, from = target, direction = direction)
+                            behaviour = followed(values, point.value, direction, scaleIsOutward = false)
+                            break
+                        } catch (e: MathException) {
+                            if (e.error != MathError.Domain) isOutsideDomain = false
+                        }
+                    }
+                    if (behaviour != null) {
+                        results.add(behaviour)
+                    } else if (!isOutsideDomain) {
+                        results.add(Behaviour.OutOfReach)
                     }
                 }
                 if (results.isEmpty()) throw MathException(MathError.Domain)
@@ -62,13 +83,12 @@ private class LimitEngine(
                 val sign = if (point is LimitPoint.PlusInfinity) 1 else -1
                 // Farther out where the expression allows it; e^(-x^2) overflows beyond ~3e4, so try nearer lists too.
                 for (scales in listOf(listOf(6, 12, 24, 48), listOf(3, 5, 7, 8), listOf(1, 2, 3, 4))) {
-                    val values = sequence(
-                        exponents = scales,
-                        from = BigDecimal(0),
-                        direction = sign,
-                        scaleIsOutward = true,
-                    ) ?: continue
-                    return combine(listOf(followed(values, BigDecimal(0), sign, scaleIsOutward = true)))
+                    val values = try {
+                        sequence(exponents = scales, from = BigDecimal(0), direction = sign, scaleIsOutward = true)
+                    } catch (_: MathException) {
+                        continue
+                    }
+                    return combine(listOf(followed(values, Expr.ZERO, sign, scaleIsOutward = true)))
                 }
                 throw MathException(MathError.Unsupported)
             }
@@ -81,7 +101,7 @@ private class LimitEngine(
      */
     private fun followed(
         values: List<BigDecimal>,
-        target: BigDecimal,
+        point: Expr,
         direction: Int,
         scaleIsOutward: Boolean,
     ): Behaviour {
@@ -92,19 +112,33 @@ private class LimitEngine(
             return steps.all { (a, b) -> a < b } || steps.all { (a, b) -> a > b }
         }
         val sign = if (scaleIsOutward) 1 else -1
-        // 1200 digits: at 10^384, `√(x² + x) − x` cancels 384 of them and the square of x takes 768.
-        val farther = sequence(
-            exponents = listOf(96 * sign, 192 * sign, 384 * sign),
-            from = target,
-            direction = direction,
-            scaleIsOutward = scaleIsOutward,
-            precision = 1200,
-        ) ?: return if (oneWay(listOf(values))) Behaviour.Creeps else Behaviour.Unclear
+        // 1200 digits: at 10^384, `√(x² + x) − x` cancels 384 of them and the square of x takes 768. The point itself
+        // needs as many, or the steps would be closer to it than it is known (√2). The special functions take far too
+        // long with that many.
+        val stopped = if (oneWay(listOf(values))) Behaviour.Creeps else Behaviour.Unclear
+        if (hasSpecialFunction) return stopped
+        val target = decimal(point, precision = 1250) ?: return stopped
+        val farther = try {
+            sequence(
+                exponents = listOf(96 * sign, 192 * sign, 384 * sign),
+                from = target,
+                direction = direction,
+                scaleIsOutward = scaleIsOutward,
+                precision = 1200,
+            )
+        } catch (_: MathException) {
+            return stopped
+        }
         val second = behaviour(farther)
         if (second != Behaviour.Unclear) return second
         // Both stretches one way, and the same way: a function that oscillates does not manage that.
         return if (oneWay(listOf(values, farther))) Behaviour.Creeps else Behaviour.Unclear
     }
+
+    private val hasSpecialFunction: Boolean
+        get() = expression.collectAll { part ->
+            part is Expr.Function && part.function in specialFunctions
+        }.isNotEmpty()
 
     /** The value at [a] when the expression is continuous there. */
     private fun substitution(a: Expr): Expr? {
@@ -119,43 +153,39 @@ private class LimitEngine(
         return value
     }
 
-    private fun decimal(value: Expr): BigDecimal? {
-        if (value is Expr.Number) return BigDecimal.fromRational(value.value, precision = 330)
+    private fun decimal(value: Expr, precision: Int = 330): BigDecimal? {
+        if (value is Expr.Number) return BigDecimal.fromRational(value.value, precision = precision)
         if (value.freeSymbols.isNotEmpty()) return null
         try {
-            return value.approximation(precision = 330)
+            return value.approximation(precision = precision)
         } catch (_: MathException) {
         }
         return value.realValue
     }
 
-    /** The expression at `target +/- 10^e` (or `+/- 10^|e|`), each to [precision] digits; `null` unless all succeed. */
+    /** The expression at `target +/- 10^e` (or `+/- 10^|e|`), each to [precision] digits. */
     private fun sequence(
         exponents: List<Int>,
         from: BigDecimal,
         direction: Int,
         scaleIsOutward: Boolean = false,
         precision: Int = 330,
-    ): List<BigDecimal>? {
+    ): List<BigDecimal> {
         val values = ArrayList<BigDecimal>(exponents.size)
         for (exponent in exponents) {
             val offset = BigDecimal(BigInt.ONE, if (scaleIsOutward) abs(exponent) else exponent)
             if (!scaleIsOutward &&
-                (abs(from.exponent.toLong() - offset.exponent.toLong()) > 1_000L || (from.decimalOrder ?: 0) > 350)
+                // The point is known to 1250 digits on the farther stretch, so its exponent is about that far down.
+                (abs(from.exponent.toLong() - offset.exponent.toLong()) > 2_000L || (from.decimalOrder ?: 0) > 350)
             ) {
-                return null
+                throw MathException(MathError.Overflow)
             }
             val point = if (scaleIsOutward) {
                 if (direction > 0) offset else -offset
             } else {
                 if (direction > 0) from + offset else from - offset
             }
-            val value = try {
-                expression.approximation(precision = precision, values = mapOf(variable to point))
-            } catch (_: MathException) {
-                return null
-            }
-            values.add(value)
+            values.add(expression.approximation(precision = precision, values = mapOf(variable to point)))
         }
         return values
     }
@@ -203,7 +233,7 @@ private class LimitEngine(
             when (side) {
                 is Behaviour.Settles -> finite.add(side.value to side.error)
                 is Behaviour.Grows -> directions.add(side.negative)
-                Behaviour.Creeps -> throw MathException(MathError.Unsupported)
+                Behaviour.Creeps, Behaviour.OutOfReach -> throw MathException(MathError.Unsupported)
                 Behaviour.Unclear -> throw MathException(MathError.Undefined)
             }
         }

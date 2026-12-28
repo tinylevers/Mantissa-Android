@@ -208,4 +208,68 @@ class LostSolutionTests {
         assertEquals(listOf("1"), answer("ln(x)=x-1"))
         assertEquals(listOf("1"), answer("e^x=e*x"))
     }
+
+    @Test
+    fun aSideThatCannotBeComputedIsNotLeftOutOfALimit() {
+        for (input in listOf("lim(sin(e^(1/x)),x,0)", "lim(atan(e^(e^(1/x))),x,0)")) {
+            mathError(input, MathError.Unsupported)
+        }
+    }
+
+    @Test
+    fun aSlowLimitIsFollowedAsCloselyAtAnIrrationalPointButNotWithSpecialFunctions() {
+        assertEquals("-∞", exact("lim(ln(abs(x-√2))/10,x,√2)"))
+        assertEquals("-∞", exact("lim(ln(abs(x-π))/10,x,π)"))
+        assertTimeoutPreemptively(Duration.ofSeconds(30)) {
+            mathError("lim(erf(x)+x^(-1/6),x,∞)", MathError.Unsupported)
+        }
+    }
+
+    @Test
+    fun aSystemWhoseExpressionsGrowOutOfProportionIsGivenUpOn() {
+        assertTimeoutPreemptively(Duration.ofSeconds(60)) {
+            for (system in listOf(
+                "√7*x+√7*y+e*z=√5, √2*x+√3*y+i*z=-1, -1*x+1*y+-1*z=a, 1/3*x^2+1*y+π*z=e",
+                "e*x+10^8*y+√3*z+1/3*w=π, √5*x+1*y+1*z+-1*w^2=π, e*x+√7*y+√5*z+√5*w=a, -1*x+e*y+-1*z+1*w=10^8, " +
+                    "π*x+e*y+10^8*z+1/3*w^2=2",
+            )) {
+                val error = assertThrows(CalculatorException::class.java, { Calculator().solve(system) }, system)
+                assertEquals(CalculatorError.Math(MathError.Overflow), error.error, system)
+            }
+        }
+    }
+
+    /** A matrix of square roots of different primes, the worst case for elimination. */
+    private fun roots(size: Int): String {
+        val primes = generateSequence(2) { it + 1 }
+            .filter { n -> (2 until n).none { n % it == 0 } }
+            .take(size * size)
+            .toList()
+        return primes.chunked(size).joinToString(",", "[", "]") { row -> row.joinToString(",", "[", "]") { "sqrt($it)" } }
+    }
+
+    @Test
+    fun matrixWorkThatGrowsOutOfProportionIsGivenUpOn() {
+        assertTimeoutPreemptively(Duration.ofSeconds(60)) {
+            val calculator = Calculator()
+            val tooLarge = CalculatorError.Math(MathError.Overflow)
+            for (input in listOf("det(${roots(10)})", "rref(${roots(5)})", "inv(${roots(4)})", "${roots(5)}^10")) {
+                val error = assertThrows(CalculatorException::class.java, { calculator.compute(input) }, input)
+                assertEquals(tooLarge, error.error, input)
+            }
+            for (size in 4..6) {
+                val unknowns = "xyzwvu".take(size)
+                val system = "abcdefghij".take(size).indices.joinToString(", ") { row ->
+                    unknowns.indices.joinToString("+") { "sqrt(${2 * (row * size + it) + 3})*${unknowns[it]}" } + "=1"
+                }
+                val error = assertThrows(CalculatorException::class.java, { calculator.solve(system) }, system)
+                assertEquals(tooLarge, error.error, system)
+            }
+            // What stays small is still worked out.
+            calculator.compute("inv(${roots(3)})")
+            calculator.compute("rref(${roots(3)})")
+            // Expanded without dividing, so the answer is a plain sum of roots.
+            assertEquals("1 + √210 - √6 - √14 - √35", exact("det([[sqrt(2),1,0,0],[1,sqrt(3),1,0],[0,1,sqrt(5),1],[0,0,1,sqrt(7)]])"))
+        }
+    }
 }

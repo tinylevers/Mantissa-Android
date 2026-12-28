@@ -5,10 +5,23 @@ package dev.kosuke.mantissa.core
 private const val COFACTOR_LIMIT = 6
 private const val ADJUGATE_LIMIT = 4
 
+/**
+ * The largest step elimination takes, as the product of the sizes of the two expressions it combines. Entries that hold
+ * several roots can grow a hundredfold in one step, and the step after that would run for minutes or for ever.
+ */
+private const val STEP_LIMIT = 200_000L
+
+/** Stops before combining two expressions that are too large to work through. */
+internal fun requireWorkableStep(first: Expr, second: Expr) {
+    if (first.nodeCount.toLong() * second.nodeCount > STEP_LIMIT) throw MathException(MathError.Overflow)
+}
+
 fun Matrix.determinant(): Expr {
     if (!isSquare) throw MathException(MathError.DimensionMismatch)
     val size = rowCount
-    if (size <= 3 || freeSymbols.isNotEmpty()) {
+    // Entries that are not fractions are expanded by cofactors, which divides by none of them.
+    val expandsByCofactors = size <= COFACTOR_LIMIT && entries.any { it.rational == null }
+    if (size <= 3 || freeSymbols.isNotEmpty() || expandsByCofactors) {
         if (size > COFACTOR_LIMIT) throw MathException(MathError.Unsupported)
         return cofactors(rows)
     }
@@ -25,11 +38,14 @@ fun Matrix.determinant(): Expr {
             sign = -sign
         }
         val pivot = working[column][column]
+        requireWorkableStep(result, pivot)
         result = (result * pivot).expanded()
         for (other in (column + 1) until size) {
             if (working[other][column].isZeroEntry) continue
+            requireWorkableStep(working[other][column], pivot)
             val factor = working[other][column].dividedBy(pivot)
             for (k in column until size) {
+                requireWorkableStep(factor, working[column][k])
                 working[other][k] = (working[other][k] - factor * working[column][k]).expanded()
             }
         }
@@ -114,12 +130,14 @@ internal fun Matrix.Companion.reduce(
         }
         val pivot = working[row][column]
         for (k in 0 until width) {
+            requireWorkableStep(working[row][k], pivot)
             working[row][k] = working[row][k].dividedBy(pivot).expanded()
         }
         for (other in working.indices) {
             if (other == row || working[other][column].isZeroEntry) continue
             val factor = working[other][column]
             for (k in 0 until width) {
+                requireWorkableStep(factor, working[row][k])
                 working[other][k] = (working[other][k] - factor * working[row][k]).expanded()
             }
         }

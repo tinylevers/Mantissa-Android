@@ -44,11 +44,21 @@ fun Matrix.dividedBy(divisor: Expr): Matrix {
     return scaled(Expr.ONE.dividedBy(divisor))
 }
 
+private const val PRODUCT_WORK_LIMIT = 1_000_000L
+
 fun Matrix.multipliedBy(other: Matrix): Matrix {
     if (columnCount != other.rowCount) throw MathException(MathError.DimensionMismatch)
     if (rowCount.toLong() * other.columnCount.toLong() > Matrix.MAX_PRODUCT_ENTRIES.toLong()) {
         throw MathException(MathError.Overflow)
     }
+    // Entries that hold many roots make the work, and the answer, grow out of all proportion.
+    var work = 0L
+    for (k in 0 until columnCount) {
+        val left = (0 until rowCount).sumOf { this[it, k].nodeCount.toLong() }
+        val right = (0 until other.columnCount).sumOf { other[k, it].nodeCount.toLong() }
+        work += left * right
+    }
+    if (work > PRODUCT_WORK_LIMIT) throw MathException(MathError.Overflow)
     val result = Matrix.generated(rowCount, other.columnCount) { row, column ->
         val terms = ArrayList<Expr>(columnCount)
         for (k in 0 until columnCount) {

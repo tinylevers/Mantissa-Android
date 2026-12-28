@@ -9,7 +9,16 @@ fun Calculator.solve(text: String, variable: String? = null): Solved {
         throw CalculatorException(CalculatorError.Parse(e.error))
     }
     val builder = Builder(angleUnit = settings.angleUnit)
-    return when (statement) {
+    return try {
+        solve(statement, builder, variable)
+    } catch (e: MathException) {
+        // What the arithmetic cannot do, or a step too large to work through, turns up in the middle of solving.
+        throw CalculatorException(CalculatorError.Math(e.error))
+    }
+}
+
+private fun solve(statement: Statement, builder: Builder, variable: String?): Solved =
+    when (statement) {
         is Statement.Expression ->
             throw CalculatorException(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation))
         is Statement.Relation -> {
@@ -22,7 +31,6 @@ fun Calculator.solve(text: String, variable: String? = null): Solved {
         }
         is Statement.System -> solveSystem(statement.parts, builder)
     }
-}
 
 fun Calculator.unknowns(text: String): List<String> {
     val statement = try {

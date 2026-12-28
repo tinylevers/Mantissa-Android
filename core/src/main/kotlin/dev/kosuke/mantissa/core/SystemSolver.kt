@@ -1,5 +1,12 @@
 package dev.kosuke.mantissa.core
 
+/**
+ * The most nodes substitution carries in its equations, and in the value it puts in for an unknown. Past this even
+ * checking whether something is zero takes minutes.
+ */
+private const val SUBSTITUTION_LIMIT = 1_000
+private const val SUBSTITUTED_VALUE_LIMIT = 200
+
 /** Exact Gauss-Jordan linear system solver and nonlinear substitution solver. */
 internal object SystemSolver {
     fun ordered(symbols: Set<String>): List<String> {
@@ -92,6 +99,7 @@ internal object SystemSolver {
             rows[found] = tmp
             val pivot = rows[row][column]
             for (index in 0..columns) {
+                requireWorkableStep(rows[row][index], pivot)
                 val scaled = try {
                     rows[row][index].dividedBy(pivot)
                 } catch (_: MathException) {
@@ -103,6 +111,7 @@ internal object SystemSolver {
                 if (other != row && !isZero(rows[other][column])) {
                     val factor = rows[other][column]
                     for (index in 0..columns) {
+                        requireWorkableStep(factor, rows[row][index])
                         rows[other][index] = (rows[other][index] - factor * rows[row][index]).expanded()
                     }
                 }
@@ -152,6 +161,7 @@ internal object SystemSolver {
             }
             equations.add(equation)
         }
+        requireWorkableSize(equations, SUBSTITUTION_LIMIT)
         if (equations.isEmpty()) return if (unknowns.isEmpty()) listOf(emptyMap()) else null
         if (unknowns.isEmpty()) return null
 
@@ -175,6 +185,7 @@ internal object SystemSolver {
                 } catch (_: MathException) {
                     continue
                 }
+                requireWorkableSize(listOf(value), SUBSTITUTED_VALUE_LIMIT)
                 val others = ArrayList<Expr>()
                 for (other in equations) {
                     if (other != equation) {
@@ -231,6 +242,10 @@ internal object SystemSolver {
         }
     }
 
+    private fun requireWorkableSize(expressions: List<Expr>, limit: Int) {
+        if (expressions.sumOf { it.nodeCount.toLong() } > limit) throw MathException(MathError.Overflow)
+    }
+
     private fun monomialSymbols(expression: Expr): List<String>? = when (expression) {
         is Expr.Symbol -> listOf(expression.name)
         is Expr.Power -> {
@@ -261,6 +276,7 @@ internal object SystemSolver {
                 value = value?.substituting(name, assigned)
             }
             val finalValue = value ?: return false
+            requireWorkableSize(listOf(finalValue), SUBSTITUTION_LIMIT)
             if (!finalValue.expanded().isZeroValue) return false
         }
         return true
