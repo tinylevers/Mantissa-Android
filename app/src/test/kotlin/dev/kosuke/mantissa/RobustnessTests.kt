@@ -41,6 +41,29 @@ class RobustnessTests {
         assertEquals(listOf("history.json"), folder.list()!!.toList())
     }
 
+    /** Writing these roots out in full used up all the memory of a phone; only their decimals are shown. */
+    @Test
+    fun rootsTooLargeToWriteOutAreShownAsDecimals() {
+        val outcome = AppModel.computeOutcome(
+            "sqrt(11)y+z+sqrt(5)w=sqrt(19),sqrt(19)x+sqrt(17)y+sqrt(7)z+sqrt(17)w=sqrt(11)," +
+                "sqrt(13)x+sqrt(2)y+sqrt(3)z+sqrt(7)w=sqrt(3),sqrt(11)x+y+sqrt(2)z+w=1",
+            Calculator(CalculatorSettings()),
+            12,
+        )
+        val display = (outcome as AppModel.Outcome.SolutionsValue).solutions
+        val written = display.lines.joinToString { it.exact.plainText }
+        assertTrue(written.length < 200, "written out in ${written.length} characters")
+        assertTrue("≈" in written && "√" !in written, written)
+    }
+
+    /** A long number is text, which costs little to draw; it is still written out in full. */
+    @Test
+    fun theLargestFactorialIsStillWrittenOutInFull() {
+        val outcome = AppModel.computeOutcome("6265!", Calculator(CalculatorSettings()), 12)
+        val answer = (outcome as AppModel.Outcome.AnswerValue).answer
+        assertTrue(answer.exact.plainText.length > 21_000, "${answer.exact.plainText.length} characters")
+    }
+
     @Test
     fun aChainTooLongToWalkIsRefusedNotACrash() {
         var outcome: Result<AppModel.Outcome>? = null

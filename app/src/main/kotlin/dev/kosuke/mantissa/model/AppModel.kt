@@ -9,26 +9,27 @@ import dev.kosuke.mantissa.core.CalculusKind
 import dev.kosuke.mantissa.core.Computation
 import dev.kosuke.mantissa.core.Evaluation
 import dev.kosuke.mantissa.core.ExpressionForm
+import dev.kosuke.mantissa.core.MAX_EDITOR_NESTING
 import dev.kosuke.mantissa.core.MathCursor
 import dev.kosuke.mantissa.core.MathEditor
 import dev.kosuke.mantissa.core.MathError
 import dev.kosuke.mantissa.core.MathNode
-import dev.kosuke.mantissa.core.MAX_EDITOR_NESTING
 import dev.kosuke.mantissa.core.Matrix
 import dev.kosuke.mantissa.core.MatrixChange
 import dev.kosuke.mantissa.core.PlotContent
 import dev.kosuke.mantissa.core.Typesetter
 import dev.kosuke.mantissa.core.WorkedLine
 import dev.kosuke.mantissa.core.changeMatrix
+import dev.kosuke.mantissa.core.clipboardText
 import dev.kosuke.mantissa.core.insertMatrix
 import dev.kosuke.mantissa.core.isGaussianInteger
 import dev.kosuke.mantissa.core.isInMatrix
+import dev.kosuke.mantissa.core.isWrittenLargerThan
 import dev.kosuke.mantissa.core.moveToNextCell
 import dev.kosuke.mantissa.core.moveToPreviousCell
 import dev.kosuke.mantissa.core.nestsDeeperThan
 import dev.kosuke.mantissa.core.parserText
 import dev.kosuke.mantissa.core.paste
-import dev.kosuke.mantissa.core.clipboardText
 import dev.kosuke.mantissa.core.plainText
 import dev.kosuke.mantissa.core.plotContent
 import dev.kosuke.mantissa.core.solve
@@ -634,12 +635,17 @@ class AppModel(
             evaluationJob = scope.launch {
                 val evaluated = withContext(computeDispatcher) {
                     val calculator = Calculator(CalculatorSettings(angleUnit = snapshot.angleUnit))
-                    val outcome = computeOutcome(
-                        text = snapshot.text,
-                        calculator = calculator,
-                        digits = snapshot.decimalDigits,
-                        solveFor = snapshot.solveFor,
-                    )
+                    val outcome = try {
+                        computeOutcome(
+                            text = snapshot.text,
+                            calculator = calculator,
+                            digits = snapshot.decimalDigits,
+                            solveFor = snapshot.solveFor,
+                        )
+                    } catch (_: OutOfMemoryError) {
+                        // A last resort: what the work needed is free again once it has been given up.
+                        Outcome.FailureValue(Failure.TooLarge)
+                    }
                     val plotContent = try {
                         calculator.plotContent(snapshot.text)
                     } catch (_: StackOverflowError) {
@@ -841,12 +847,16 @@ class AppModel(
                     is Computation.Number -> computed.evaluation
                 }
 
-                var exact = Typesetter.nodes(evaluation.exact)
+                // Past this the exact form is left out, and only the decimal is shown.
+                val tooLarge = evaluation.exact.isWrittenLargerThan(SHOWN_LIMIT)
+                var exact = if (tooLarge) emptyList() else Typesetter.nodes(evaluation.exact)
                 // An answer that says what was typed (a lone number, `x²`) adds nothing, unless it has other forms to show.
                 // In degrees that includes an argument typed in radians (`sin(πx/2)`), which would otherwise come back as
                 // `sin(90x)`.
-                val saysWhatWasTyped = exact.parserText == text ||
-                    Typesetter.writingFor(AngleUnit.Radians) { Typesetter.nodes(evaluation.exact).parserText == text }
+                val saysWhatWasTyped = !tooLarge && (
+                    exact.parserText == text ||
+                        Typesetter.writingFor(AngleUnit.Radians) { Typesetter.nodes(evaluation.exact).parserText == text }
+                    )
                 if (evaluation.isAntiderivative) {
                     exact = exact + listOf(MathNode.Symbol("+"), MathNode.Symbol("C"))
                 }
@@ -864,7 +874,9 @@ class AppModel(
                     decimal = Typesetter.nodes(complexApprox, precision)
                 }
 
-                val forms = evaluation.otherForms.map { form ->
+                val forms = evaluation.otherForms.filter { form ->
+                    !tooLarge && !form.isTooLargeToShow()
+                }.map { form ->
                     when (form) {
                         is ExpressionForm.Expanded -> Answer.Form(
                             kind = Answer.Form.Kind.Expanded,
@@ -894,6 +906,9 @@ class AppModel(
                     }
                 }
 
+                if (tooLarge && decimal == null) {
+                    return Outcome.FailureValue(Failure.TooLarge)
+                }
                 if (saysWhatWasTyped && forms.isEmpty() && decimal == null) {
                     return Outcome.Empty
                 }
@@ -914,20 +929,31 @@ class AppModel(
             }
         }
 
+        private fun ExpressionForm.isTooLargeToShow(): Boolean = when (this) {
+            is ExpressionForm.Expanded -> expr.isWrittenLargerThan(SHOWN_LIMIT)
+            is ExpressionForm.Combined -> expr.isWrittenLargerThan(SHOWN_LIMIT)
+            is ExpressionForm.Factored -> false
+        }
+
         private fun worksheetAnswer(lines: List<WorkedLine>, digits: Int): Outcome {
+            if (lines.any { !it.isGiven && SolutionsDisplay.isTooLargeToShow(it.quantity) }) {
+                return Outcome.FailureValue(Failure.TooLarge)
+            }
             val display = SolutionsDisplay.fromWorksheet(lines, digits)
             return if (display.lines.isEmpty()) Outcome.Empty else Outcome.SolutionsValue(display)
         }
 
         private fun answerForMatrix(matrix: Matrix, text: String, digits: Int): Outcome {
-            val exact = Typesetter.nodes(matrix)
+            val tooLarge = matrix.isWrittenLargerThan(SHOWN_LIMIT)
+            val exact = if (tooLarge) emptyList() else Typesetter.nodes(matrix)
             val values = matrix.approximations(digits)
-            val decimal = if (values != null && matrix.entries.any { it.rational?.isInteger != true }) {
+            if (tooLarge && values == null) return Outcome.FailureValue(Failure.TooLarge)
+            val decimal = if (values != null && (tooLarge || matrix.entries.any { it.rational?.isInteger != true })) {
                 Typesetter.nodes(matrix, values, digits)
             } else {
                 null
             }
-            val saysWhatWasTyped = exact.parserText == text
+            val saysWhatWasTyped = !tooLarge && exact.parserText == text
             if (saysWhatWasTyped && decimal == null) return Outcome.Empty
             return Outcome.AnswerValue(
                 Answer(
@@ -959,6 +985,7 @@ class AppModel(
             solveFor: String?,
         ): Outcome = try {
             val solved = calculator.solve(text, variable = solveFor)
+            if (SolutionsDisplay.isTooLargeToShow(solved)) return Outcome.FailureValue(Failure.TooLarge)
             var display = SolutionsDisplay.fromSolved(solved, digits)
             val letters = calculator.unknowns(text)
             if (letters.size >= 2) {

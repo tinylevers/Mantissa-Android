@@ -2,9 +2,11 @@ package dev.kosuke.mantissa.model
 
 import dev.kosuke.mantissa.core.Assignment
 import dev.kosuke.mantissa.core.ComplexDecimal
+import dev.kosuke.mantissa.core.Expr
 import dev.kosuke.mantissa.core.MathException
 import dev.kosuke.mantissa.core.MathNode
 import dev.kosuke.mantissa.core.PeriodicSolution
+import dev.kosuke.mantissa.core.Quantity
 import dev.kosuke.mantissa.core.Report
 import dev.kosuke.mantissa.core.Solved
 import dev.kosuke.mantissa.core.SolvedBound
@@ -14,7 +16,17 @@ import dev.kosuke.mantissa.core.Typesetter
 import dev.kosuke.mantissa.core.WorkedLine
 import dev.kosuke.mantissa.core.approximation
 import dev.kosuke.mantissa.core.isGaussianInteger
+import dev.kosuke.mantissa.core.isWrittenLargerThan
 import dev.kosuke.mantissa.core.plainText
+
+/**
+ * The largest number or matrix that is written out exactly (see `isWrittenLargerThan`). The longest exact fraction the
+ * engine makes, about 42,000 digits, stays under it.
+ */
+internal const val SHOWN_LIMIT = 100_000
+
+/** The same for one solution of an equation, of which there can be many. */
+private const val SOLUTION_SHOWN_LIMIT = 50_000
 
 /**
  * Localization-agnostic caption identifier for statistics/regression report rows.
@@ -222,6 +234,37 @@ data class SolutionsDisplay(
             }
         }
 
+        /** Whether part of [solved] is too large to write out and has no decimal value that could be shown instead. */
+        fun isTooLargeToShow(solved: Solved): Boolean {
+            fun alone(value: SolvedValue) =
+                value.approximation == null && value.exact?.isWrittenLargerThan(SOLUTION_SHOWN_LIMIT) == true
+            fun large(family: PeriodicSolution) = family.offset.isWrittenLargerThan(SOLUTION_SHOWN_LIMIT) ||
+                family.period.isWrittenLargerThan(SOLUTION_SHOWN_LIMIT)
+            fun bounds(intervals: List<SolvedInterval>) =
+                intervals.any { interval -> listOfNotNull(interval.lower, interval.upper).any { alone(it.value) } }
+            return when (solved) {
+                is Solved.Truth, is Solved.None -> false
+                is Solved.Everything -> solved.excluding.any(::alone)
+                is Solved.Values -> solved.values.any(::alone)
+                is Solved.Tuples -> solved.rows.any { row -> row.any(::alone) }
+                is Solved.Dependent -> solved.assignments.any { alone(it.value) }
+                is Solved.Periodic -> solved.families.any(::large)
+                is Solved.PeriodicIntervals -> large(solved.period) || bounds(solved.intervals)
+                is Solved.Intervals -> bounds(solved.intervals)
+            }
+        }
+
+        fun isTooLargeToShow(quantity: Quantity): Boolean = when (quantity) {
+            is Quantity.Scalar -> quantity.expr.isWrittenLargerThan(SHOWN_LIMIT)
+            is Quantity.MatrixValue -> quantity.matrix.isWrittenLargerThan(SHOWN_LIMIT)
+            is Quantity.ReportValue -> false
+        }
+
+        /** The exact form of a solution, unless it is too large to write out and there is a decimal value instead. */
+        private fun shownExact(value: SolvedValue): Expr? = value.exact?.takeUnless {
+            value.approximation != null && it.isWrittenLargerThan(SOLUTION_SHOWN_LIMIT)
+        }
+
         fun fromWorksheet(worked: List<WorkedLine>, digits: Int): SolutionsDisplay {
             val precision = digits.coerceAtLeast(1)
             val lines = worked.filter { !it.isGiven }.flatMap { workedLine ->
@@ -229,7 +272,7 @@ data class SolutionsDisplay(
                     listOf(MathNode.Symbol(it), MathNode.Symbol("="))
                 } ?: emptyList()
                 when (val quantity = workedLine.quantity) {
-                    is dev.kosuke.mantissa.core.Quantity.Scalar -> {
+                    is Quantity.Scalar -> {
                         val number = quantity.expr
                         val exact = prefix + Typesetter.nodes(number)
                         val decimal = if (
@@ -247,7 +290,7 @@ data class SolutionsDisplay(
                         }
                         listOf(Line(exact = exact, decimal = decimal))
                     }
-                    is dev.kosuke.mantissa.core.Quantity.MatrixValue -> {
+                    is Quantity.MatrixValue -> {
                         val matrix = quantity.matrix
                         val exact = prefix + Typesetter.nodes(matrix)
                         val values = matrix.approximations(precision)
@@ -258,7 +301,7 @@ data class SolutionsDisplay(
                         }
                         listOf(Line(exact = exact, decimal = decimal))
                     }
-                    is dev.kosuke.mantissa.core.Quantity.ReportValue -> {
+                    is Quantity.ReportValue -> {
                         quantity.report.rows.map { reportLine(it, precision, quantity.report.model) }
                     }
                 }
@@ -473,7 +516,7 @@ data class SolutionsDisplay(
                 }
                 val name = MathNode.Symbol(assignment.variable)
                 val value = assignment.value
-                val expression = value.exact
+                val expression = shownExact(value)
                 if (expression == null) {
                     exact.add(name)
                     exact.add(MathNode.Symbol("≈"))
@@ -506,7 +549,7 @@ data class SolutionsDisplay(
         }
 
         private fun nodesOf(value: SolvedValue, digits: Int): List<MathNode> =
-            value.exact?.let { Typesetter.nodes(it) } ?: decimalNodes(value.approximation, digits)
+            shownExact(value)?.let { Typesetter.nodes(it) } ?: decimalNodes(value.approximation, digits)
 
         private fun decimalNodes(value: ComplexDecimal?, digits: Int): List<MathNode> {
             if (value == null) return emptyList()
@@ -610,7 +653,7 @@ data class SolutionsDisplay(
         }
 
         private fun bound(bound: SolvedBound, digits: Int): List<MathNode> =
-            bound.value.exact?.let { Typesetter.nodes(it) }
+            shownExact(bound.value)?.let { Typesetter.nodes(it) }
                 ?: (listOf(MathNode.Symbol("≈")) + decimalNodes(bound.value.approximation, digits))
 
         private fun notation(intervals: List<SolvedInterval>, digits: Int): List<MathNode> {
