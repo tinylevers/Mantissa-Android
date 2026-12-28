@@ -11,6 +11,17 @@ private const val ADJUGATE_LIMIT = 4
  */
 private const val STEP_LIMIT = 200_000L
 
+/**
+ * The largest number elimination divides by. Rationalising a larger one takes minutes; answers that can be read stay far
+ * below it.
+ */
+private const val PIVOT_LIMIT = 500
+
+/** Stops before dividing by an expression that is too large to work through. */
+internal fun requireWorkablePivot(pivot: Expr) {
+    if (pivot.nodeCount > PIVOT_LIMIT) throw MathException(MathError.Overflow)
+}
+
 /** Stops before combining two expressions that are too large to work through. */
 internal fun requireWorkableStep(first: Expr, second: Expr) {
     if (first.nodeCount.toLong() * second.nodeCount > STEP_LIMIT) throw MathException(MathError.Overflow)
@@ -38,6 +49,7 @@ fun Matrix.determinant(): Expr {
             sign = -sign
         }
         val pivot = working[column][column]
+        requireWorkablePivot(pivot)
         requireWorkableStep(result, pivot)
         result = (result * pivot).expanded()
         for (other in (column + 1) until size) {
@@ -129,6 +141,7 @@ internal fun Matrix.Companion.reduce(
             working[row] = tmp
         }
         val pivot = working[row][column]
+        requireWorkablePivot(pivot)
         for (k in 0 until width) {
             requireWorkableStep(working[row][k], pivot)
             working[row][k] = working[row][k].dividedBy(pivot).expanded()

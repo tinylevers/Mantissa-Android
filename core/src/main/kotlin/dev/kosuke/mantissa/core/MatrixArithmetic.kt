@@ -30,6 +30,7 @@ fun Matrix.negated(): Matrix =
     Matrix(rowCount = rowCount, columnCount = columnCount, entries = entries.map { -it })
 
 fun Matrix.scaled(factor: Expr): Matrix {
+    if (factor.nodeCount.toLong() * weight > PRODUCT_WORK_LIMIT) throw MathException(MathError.Overflow)
     val result = Matrix(
         rowCount = rowCount,
         columnCount = columnCount,

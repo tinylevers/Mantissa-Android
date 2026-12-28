@@ -98,6 +98,7 @@ internal object SystemSolver {
             rows[row] = rows[found]
             rows[found] = tmp
             val pivot = rows[row][column]
+            requireWorkablePivot(pivot)
             for (index in 0..columns) {
                 requireWorkableStep(rows[row][index], pivot)
                 val scaled = try {
