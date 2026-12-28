@@ -12,7 +12,8 @@ import kotlin.math.min
  * that is a simple fraction is given as that fraction. It is also sampled, more coarsely, out to ±10⁴ and ±10⁸, so that a
  * root beyond the window is not left out of the list (`ln x > x/1000` ends at 9118). An equation with no root found is
  * not reported as having none, and one with very many, or one that repeats for ever, is not solved: a list would be only
- * a part of the answer.
+ * a part of the answer. Where going far out would take practically for ever ([isCostlyFarOut]), only the window is
+ * sampled.
  */
 internal object NumericEquations {
     const val WINDOW: Double = 100.0
@@ -37,7 +38,7 @@ internal object NumericEquations {
         for (x in hiddenRoots(DoubleCompiler.compile(plotted), turns)) {
             if (found.none { abs(it - x) < 1e-7 * max(abs(it), abs(x)) + 1e-14 }) found.add(x)
         }
-        for ((near, far) in farther) {
+        for ((near, far) in if (isCostlyFarOut(plotted)) emptyList() else farther) {
             for ((from, to) in listOf(-far to -near, near to far)) {
                 if (found.size > MAX_ROOTS) break
                 val beyond = PlotAnalysis.points(listOf(function), from = from, to = to, samples = SAMPLES)
@@ -60,6 +61,18 @@ internal object NumericEquations {
         }
         return if (values.isEmpty()) null else EquationSolver.sortedAndDistinct(values)
     }
+
+    /**
+     * Whether `x` is a shape of an incomplete gamma or beta function. One value of those costs more the larger the shape
+     * (`gammaincinv(x, 1/2)` near 10⁶ takes seconds), so thousands of samples far out would not finish.
+     */
+    private fun isCostlyFarOut(expression: Expr): Boolean = expression.collectAll { part ->
+        part is Expr.Function && when (part.function) {
+            MathFunction.Gammainc, MathFunction.Gammaincinv -> part.arguments[0].contains("x")
+            MathFunction.Betainc, MathFunction.Betaincinv -> part.arguments.drop(1).any { it.contains("x") }
+            else -> false
+        }
+    }.isNotEmpty()
 
     /** Whether `x` appears only inside sines, cosines and tangents: whatever is true somewhere is true again and again. */
     private fun repeats(expression: Expr): Boolean {

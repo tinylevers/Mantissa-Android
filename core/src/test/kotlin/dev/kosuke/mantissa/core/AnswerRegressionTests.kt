@@ -3,8 +3,10 @@ package dev.kosuke.mantissa.core
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Duration
 
 private fun mathError(input: String, expected: MathError) {
     val error = assertThrows(CalculatorException::class.java, { Calculator().evaluate(input) }, input)
@@ -158,5 +160,16 @@ class LostSolutionTests {
             }, input)
             assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation), error.error, input)
         }
+    }
+
+    @Test
+    fun anUnknownShapeOfAnIncompleteGammaOrBetaDoesNotSearchForEver() {
+        for (input in listOf(
+            "gammaincinv(x,1/2)=x+1", "gammainc(x,x)=1/2", "gammainc(x,x+5)=1/10", "betainc(1/2,x,x+1)=1/3",
+        )) {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), { runCatching { Calculator().solve(input) } }, input)
+        }
+        // With a shape that is a number the search still goes far out.
+        assertEquals("10000", answer("gammainc(2,x)=x/10^4").last())
     }
 }
