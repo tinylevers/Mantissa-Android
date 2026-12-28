@@ -5,6 +5,22 @@ A free, fully offline scientific and graphing calculator for Android (Kotlin + J
 > **Status:** a native Android port of the engine and UI of the iOS app (`tinylevers/Mantissa`).
 > **iOS Baseline**: `v1.2.0` (`5136cb6` / tag `v1.2.0` `2cf42b3`, 2026-12-10, `MARKETING_VERSION: 1.2.0`, `CURRENT_PROJECT_VERSION: 36`).
 
+## Install
+
+Needs Android 8.0 or later.
+
+1. From the [latest release](https://github.com/tinylevers/Mantissa-Android/releases/latest), download `Mantissa-<version>.apk` and `Mantissa-<version>.apk.sha256`.
+2. To check the download, run this in the folder that holds both files (on Linux, `sha256sum -c`):
+
+   ```bash
+   shasum -a 256 -c Mantissa-<version>.apk.sha256
+   ```
+
+3. Open the APK on the phone. The first time, Android asks you to allow the browser or file manager to install unknown apps.
+4. To update, install the newer APK over the old one. History and settings stay.
+
+The app has been tried on an Android emulator, not yet on a physical device.
+
 ## Differences from the iOS app
 
 The app follows the iOS baseline above, with the fixes of later iOS releases. What differs:
@@ -15,6 +31,14 @@ Features of iOS 1.3.0 that are not here yet:
 - Undo and redo of the formula.
 - Copying a formula or an answer as LaTeX.
 - The line under the formula that names a function's arguments.
+
+Answers that differ because a fault has been fixed here and not yet in the iOS app:
+
+- A root where the curve only touches the axis is found: `e^x = x + 1` gives 0 and `ln(x) = x - 1` gives 1.
+- Equations whose solutions lie beside every pole of the gamma function, such as `gamma(x) = 1`, are reported as not supported instead of listing only some.
+- The graph of `1/gamma(x)` marks all its zeros.
+- A determinant of up to 6 rows with roots or constants in it is a plain sum of products, not a nested fraction.
+- Matrices and systems of equations with many different roots, which would run for minutes or never end, are reported as too large.
 
 Differences that come from the platform:
 
