@@ -175,13 +175,13 @@ internal object DoubleCompiler {
     /** A function that only rounds its own result: a step function, or one of whole numbers. */
     private fun plain(value: Double): Bounded = Bounded(value, EPSILON * abs(value))
 
-    /** `0^-1` is undefined, not an infinity that later turns `1 / (1 / 0)` into `0`. */
     /** `1/Γ` is zero where Γ has a pole, and its graph crosses the axis there. */
     private fun zeroAtPoles(argument: BoundedFunction, reciprocal: BoundedFunction): BoundedFunction = { x, y ->
         val a = argument(x, y).value
         if (a <= 0.0 && a.isFinite() && a == truncate(a)) Bounded.exact(0.0) else reciprocal(x, y)
     }
 
+    /** `0^-1` is undefined, not an infinity that later turns `1 / (1 / 0)` into `0`. */
     private fun finiteOrUndefined(value: Double): Double = if (value.isInfinite()) Double.NaN else value
 
     private fun double(value: Rational): Double =
