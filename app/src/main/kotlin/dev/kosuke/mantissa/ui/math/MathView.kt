@@ -5,11 +5,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -19,11 +14,13 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -61,6 +58,7 @@ import dev.kosuke.mantissa.core.MathNode
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * Shared math axis baseline (fraction bars, operator middles, calculus centers) across nested nodes.
@@ -1248,6 +1246,8 @@ private fun WordText(
 /** Set round the line with the cursor, so that whatever scrolls it can bring the cursor into view. */
 val LocalCaretRequester = compositionLocalOf<BringIntoViewRequester?> { null }
 
+private const val CARET_STEP_MILLIS = 500L
+
 @Composable
 private fun CaretCursor(
     fontSize: TextUnit,
@@ -1256,20 +1256,15 @@ private fun CaretCursor(
     val palette = LocalMantissaPalette.current
     val density = LocalDensity.current
     val caretHeight = with(density) { (fontSize.toPx() * 1.15f).toDp() }
-    val alpha = if (reduceMotion) {
-        1f
-    } else {
-        val transition = rememberInfiniteTransition(label = "math_caret")
-        val animated by transition.animateFloat(
-            initialValue = 1f,
-            targetValue = 0.1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 550),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "caret_alpha",
-        )
-        animated
+    // Two steps a second, as the cursor of an Android text field blinks. A fade would have the screen drawn anew at
+    // every frame for as long as the calculator is open.
+    var lit by remember { mutableStateOf(true) }
+    LaunchedEffect(reduceMotion) {
+        lit = true
+        while (!reduceMotion) {
+            delay(CARET_STEP_MILLIS)
+            lit = !lit
+        }
     }
     val requester = LocalCaretRequester.current
     Layout(
@@ -1278,7 +1273,8 @@ private fun CaretCursor(
             Box(
                 modifier = Modifier
                     .size(width = 2.dp, height = caretHeight)
-                    .background(palette.accent.copy(alpha = alpha)),
+                    // Read while drawing, so that a step draws the cursor again and composes nothing.
+                    .drawBehind { drawRect(palette.accent.copy(alpha = if (lit) 1f else 0.1f)) },
             )
         },
     ) { measurables, constraints ->
