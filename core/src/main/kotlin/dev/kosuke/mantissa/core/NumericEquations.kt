@@ -3,6 +3,7 @@ package dev.kosuke.mantissa.core
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * Real solutions of an equation that has no closed form (`e^x = x + 2`, `x = cos x`, `2^x = x²`), as decimals.
@@ -12,8 +13,8 @@ import kotlin.math.min
  * that is a simple fraction is given as that fraction. It is also sampled, more coarsely, out to ±10⁴ and ±10⁸, so that a
  * root beyond the window is not left out of the list (`ln x > x/1000` ends at 9118). An equation with no root found is
  * not reported as having none, and one with very many, or one that repeats for ever, is not solved: a list would be only
- * a part of the answer. Where going far out would take practically for ever ([isCostlyFarOut]), only the window is
- * sampled.
+ * a part of the answer; so is one that the poles of Γ give solutions without end ([hasSolutionsAtEveryPole]). Where
+ * going far out would take practically for ever ([isCostlyFarOut]), only the window is sampled.
  */
 internal object NumericEquations {
     const val WINDOW: Double = 100.0
@@ -22,6 +23,7 @@ internal object NumericEquations {
     private val farther = listOf(100.0 to 1e4, 1e4 to 1e8)
     private const val MAX_ROOTS: Int = 30
     private const val SAMPLES: Int = 8000
+    private const val POLE = "pole"
 
     fun solve(expression: Expr, variable: String): List<SolvedValue>? {
         val plotted = if (variable == "x") {
@@ -29,7 +31,7 @@ internal object NumericEquations {
         } else {
             expression.substituting(variable, Expr.Symbol("x"))
         } ?: return null
-        if (plotted.freeSymbols != setOf("x") || repeats(plotted)) return null
+        if (plotted.freeSymbols != setOf("x") || repeats(plotted) || hasSolutionsAtEveryPole(plotted)) return null
 
         val function = PlotFunction(plotted)
         val points = PlotAnalysis.points(listOf(function), from = -WINDOW, to = WINDOW, samples = SAMPLES)
@@ -73,6 +75,34 @@ internal object NumericEquations {
             else -> false
         }
     }.isNotEmpty()
+
+    /**
+     * Whether Γ of the unknown gives solutions without end (`gamma(x) = 1`). Beside each of its poles Γ takes every large
+     * value of either sign, so there is a root by every pole far out at which the rest of the equation can be met by some
+     * value of Γ. Such pairs are closer to the pole than the samples, which would list only the first few.
+     */
+    private fun hasSolutionsAtEveryPole(expression: Expr): Boolean {
+        val atoms = expression.collect { part ->
+            part is Expr.Function && part.function == MathFunction.Gamma && part.arguments[0].contains("x")
+        }
+        val atom = atoms.singleOrNull() as? Expr.Function ?: return false
+        val argument = atom.arguments[0].polynomial("x") ?: return false
+        if (argument.degree != 1) return false
+        val offset = argument.coefficients[0].realValue?.doubleValue ?: return false
+        val slope = argument.coefficients[1].realValue?.doubleValue ?: return false
+        val rest = expression.replacing { if (it == atom) Expr.Symbol(POLE) else null } ?: return false
+        if (rest.contains("x") && rest.freeSymbols != setOf("x", POLE)) return false
+        val atValue = DoubleCompiler.compilePlane(rest, x = "x", y = POLE)
+        val sizes = listOf(-12.0, -6.0, -3.0, -1.0, 0.0, 1.0, 3.0, 6.0, 12.0, 30.0, 100.0).map { 10.0.pow(it) }
+        return listOf(100, 101, 1000, 1001).any { pole ->
+            val x = (-pole - offset) / slope
+            // Negative and positive values apart: a change of sign through 0 may be a pole of `1/Γ`, not a root.
+            listOf(sizes.map { -it }, sizes).any { values ->
+                val results = values.map { atValue(x, it) }.filter { it.isFinite() }
+                results.any { it < 0 } && results.any { it > 0 } || results.any { it == 0.0 }
+            }
+        }
+    }
 
     /** Whether `x` appears only inside sines, cosines and tangents: whatever is true somewhere is true again and again. */
     private fun repeats(expression: Expr): Boolean {
@@ -188,6 +218,24 @@ internal object NumericEquations {
         return if (abs(f(x)) <= 1e-6 * max(abs(a.y), abs(b.y))) x else null
     }
 
+    /**
+     * A fraction that the numbers only come very close to is not a root: what is left over does not go away with more
+     * digits (`e^x = x + 200` leaves `e^−200` at −200).
+     */
+    private fun isExactRoot(value: Expr, expression: Expr, variable: String): Boolean {
+        val substituted = expression.substituting(variable, value) ?: return false
+        if (substituted.isZero) return true
+        fun leftOver(precision: Int): BigDecimal? = try {
+            substituted.approximation(precision = precision)
+        } catch (_: MathException) {
+            null
+        }
+        val fine = leftOver(80) ?: return false
+        val finer = leftOver(160) ?: return false
+        val order = finer.decimalOrder ?: return true
+        return order < (fine.decimalOrder ?: -100) - 40
+    }
+
     private data class Sample(
         val x: Double,
         val y: Double,
@@ -237,14 +285,20 @@ internal object NumericEquations {
         for (denominator in 1..24) {
             val scaled = root * BigDecimal(denominator)
             val nearest = scaled.roundedToPlaces(0)
-            if ((scaled - nearest).magnitude >= BigDecimal(BigInt.ONE, -25)) continue
+            // Where the curve only touches the axis (`e^x = x + 1`) the root comes out to few digits, so anything close
+            // is tried: what decides is whether the fraction solves the equation exactly.
+            if ((scaled - nearest).magnitude >= BigDecimal(BigInt.ONE, -6)) continue
             val exactRational = Rational(nearest.floor, BigInt(denominator))
             val exact = Expr.Number(exactRational)
             val candidate = SolvedValue(
                 exact = exact,
                 approximation = ComplexDecimal(real = BigDecimal.fromRational(exactRational, precision = 50)),
             )
-            if (TranscendentalSolver.verifies(candidate, expression, variable)) return candidate
+            if (TranscendentalSolver.verifies(candidate, expression, variable) &&
+                isExactRoot(exact, expression, variable)
+            ) {
+                return candidate
+            }
         }
         return null
     }

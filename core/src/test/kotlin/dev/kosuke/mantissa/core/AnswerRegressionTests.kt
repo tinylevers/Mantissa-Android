@@ -143,7 +143,8 @@ class LostSolutionTests {
     @Test
     fun aRootCloseToWhereAFunctionStartsOrFarFromTheOriginIsFound() {
         assertEquals(listOf("≈0.000109673", "≈0.998999"), answer("x*ln(x)=-0.001"))
-        assertEquals(listOf("-200", "≈5.32459"), answer("e^x=x+200"))
+        // −200 itself is not a root (e^−200 is left over), so it is given as a decimal.
+        assertEquals(listOf("≈-200", "≈5.32459"), answer("e^x=x+200"))
         assertEquals(listOf("1.001 … 9118.01"), answer("ln(x)>x/1000"))
     }
 
@@ -170,6 +171,41 @@ class LostSolutionTests {
             assertTimeoutPreemptively(Duration.ofSeconds(10), { runCatching { Calculator().solve(input) } }, input)
         }
         // With a shape that is a number the search still goes far out.
-        assertEquals("10000", answer("gammainc(2,x)=x/10^4").last())
+        assertEquals("≈10000", answer("gammainc(2,x)=x/10^4").last())
+    }
+
+    @Test
+    fun aFractionThatIsOnlyNearARootIsNotGivenAsExact() {
+        assertEquals(listOf("2", "4"), answer("2^x=x^2").takeLast(2))
+        for (input in listOf("e^x=x+200", "e^x=x+1000")) {
+            val solved = Calculator().solve(input) as Solved.Values
+            assertEquals(null, solved.values.first().exact, input)
+        }
+    }
+
+    @Test
+    fun solutionsBesideEveryPoleOfGammaAreNotListedInPart() {
+        for (input in listOf("gamma(x)=1", "gamma(x)=1000000", "gamma(x)=x^3", "1/gamma(x)=x/10", "gamma(3-x)=2")) {
+            val error = assertThrows(CalculatorException::class.java, { Calculator().solve(input) }, input)
+            assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation), error.error, input)
+        }
+        // Where no value of Γ meets the equation far out, the solutions are few and still listed.
+        assertEquals("1", answer("gamma(x)^2=x").first())
+        assertEquals(listOf("5"), answer("gamma(x)*ln(x)=24ln(5)"))
+    }
+
+    @Test
+    fun theReciprocalOfGammaIsZeroAtEveryPole() {
+        val roots = PlotAnalysis.points(Calculator().plotFunctions("1/gamma(x)"), from = -20.0, to = 20.0)
+            .filter { it.kind == PlotPoint.Kind.Root }
+            .map { it.x }
+        assertEquals((-20..0).map { it.toDouble() }, roots.sorted().map { Math.round(it).toDouble() })
+    }
+
+    @Test
+    fun aRootWhereTheCurveOnlyTouchesTheAxisIsFoundExactly() {
+        assertEquals(listOf("0"), answer("e^x=x+1"))
+        assertEquals(listOf("1"), answer("ln(x)=x-1"))
+        assertEquals(listOf("1"), answer("e^x=e*x"))
     }
 }

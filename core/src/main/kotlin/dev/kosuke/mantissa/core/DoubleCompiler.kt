@@ -133,7 +133,17 @@ internal object DoubleCompiler {
                 fn
             }
 
-            is Expr.Power -> power(compile(expression.base, xVar, yVar), expression.exponent, xVar, yVar)
+            is Expr.Power -> {
+                val raised = power(compile(expression.base, xVar, yVar), expression.exponent, xVar, yVar)
+                val base = expression.base
+                if (base is Expr.Function && base.function == MathFunction.Gamma &&
+                    (expression.exponent.rational?.signum ?: 0) < 0
+                ) {
+                    zeroAtPoles(compile(base.arguments[0], xVar, yVar), raised)
+                } else {
+                    raised
+                }
+            }
 
             is Expr.Function -> {
                 val compiled = expression.arguments.map { compile(it, xVar, yVar) }
@@ -166,6 +176,12 @@ internal object DoubleCompiler {
     private fun plain(value: Double): Bounded = Bounded(value, EPSILON * abs(value))
 
     /** `0^-1` is undefined, not an infinity that later turns `1 / (1 / 0)` into `0`. */
+    /** `1/Γ` is zero where Γ has a pole, and its graph crosses the axis there. */
+    private fun zeroAtPoles(argument: BoundedFunction, reciprocal: BoundedFunction): BoundedFunction = { x, y ->
+        val a = argument(x, y).value
+        if (a <= 0.0 && a.isFinite() && a == truncate(a)) Bounded.exact(0.0) else reciprocal(x, y)
+    }
+
     private fun finiteOrUndefined(value: Double): Double = if (value.isInfinite()) Double.NaN else value
 
     private fun double(value: Rational): Double =
