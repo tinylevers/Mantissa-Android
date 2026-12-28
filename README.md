@@ -38,7 +38,7 @@ Answers that differ because a fault has been fixed here and not yet in the iOS a
 - Equations whose solutions lie beside every pole of the gamma function, such as `gamma(x) = 1`, are reported as not supported instead of listing only some.
 - The graph of `1/gamma(x)` marks all its zeros.
 - A determinant of up to 6 rows with roots or constants in it is a plain sum of products, not a nested fraction.
-- Matrices and systems of equations with many different roots, which would run for minutes or never end, are reported as too large.
+- Matrices and systems of equations with many different roots or constants, which would run for minutes or never end, are given up on: they are reported as too large or as not supported.
 
 Differences that come from the platform:
 

@@ -29,8 +29,9 @@ fun Matrix.subtracting(other: Matrix): Matrix {
 fun Matrix.negated(): Matrix =
     Matrix(rowCount = rowCount, columnCount = columnCount, entries = entries.map { -it })
 
-fun Matrix.scaled(factor: Expr): Matrix {
-    if (factor.nodeCount.toLong() * weight > PRODUCT_WORK_LIMIT) throw MathException(MathError.Overflow)
+fun Matrix.scaled(factor: Expr): Matrix = boundedMatrixWork { scaledEntries(factor) }
+
+private fun Matrix.scaledEntries(factor: Expr): Matrix {
     val result = Matrix(
         rowCount = rowCount,
         columnCount = columnCount,
@@ -45,21 +46,13 @@ fun Matrix.dividedBy(divisor: Expr): Matrix {
     return scaled(Expr.ONE.dividedBy(divisor))
 }
 
-private const val PRODUCT_WORK_LIMIT = 1_000_000L
+fun Matrix.multipliedBy(other: Matrix): Matrix = boundedMatrixWork { product(other) }
 
-fun Matrix.multipliedBy(other: Matrix): Matrix {
+private fun Matrix.product(other: Matrix): Matrix {
     if (columnCount != other.rowCount) throw MathException(MathError.DimensionMismatch)
     if (rowCount.toLong() * other.columnCount.toLong() > Matrix.MAX_PRODUCT_ENTRIES.toLong()) {
         throw MathException(MathError.Overflow)
     }
-    // Entries that hold many roots make the work, and the answer, grow out of all proportion.
-    var work = 0L
-    for (k in 0 until columnCount) {
-        val left = (0 until rowCount).sumOf { this[it, k].nodeCount.toLong() }
-        val right = (0 until other.columnCount).sumOf { other[k, it].nodeCount.toLong() }
-        work += left * right
-    }
-    if (work > PRODUCT_WORK_LIMIT) throw MathException(MathError.Overflow)
     val result = Matrix.generated(rowCount, other.columnCount) { row, column ->
         val terms = ArrayList<Expr>(columnCount)
         for (k in 0 until columnCount) {
@@ -79,7 +72,9 @@ fun Matrix.trace(): Expr {
     return makeSum((0 until rowCount).map { this[it, it] }).expanded()
 }
 
-fun Matrix.raisedTo(exponent: Int): Matrix {
+fun Matrix.raisedTo(exponent: Int): Matrix = boundedMatrixWork { power(exponent) }
+
+private fun Matrix.power(exponent: Int): Matrix {
     if (!isSquare) throw MathException(MathError.DimensionMismatch)
     val absExponent = abs(exponent.toLong())
     val limit = if (freeSymbols.isEmpty()) 1000L else 16L

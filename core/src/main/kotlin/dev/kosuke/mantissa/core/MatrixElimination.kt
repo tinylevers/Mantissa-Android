@@ -5,29 +5,9 @@ package dev.kosuke.mantissa.core
 private const val COFACTOR_LIMIT = 6
 private const val ADJUGATE_LIMIT = 4
 
-/**
- * The largest step elimination takes, as the product of the sizes of the two expressions it combines. Entries that hold
- * several roots can grow a hundredfold in one step, and the step after that would run for minutes or for ever.
- */
-private const val STEP_LIMIT = 200_000L
+fun Matrix.determinant(): Expr = boundedMatrixWork { expandedDeterminant() }
 
-/**
- * The largest number elimination divides by. Rationalising a larger one takes minutes; answers that can be read stay far
- * below it.
- */
-private const val PIVOT_LIMIT = 500
-
-/** Stops before dividing by an expression that is too large to work through. */
-internal fun requireWorkablePivot(pivot: Expr) {
-    if (pivot.nodeCount > PIVOT_LIMIT) throw MathException(MathError.Overflow)
-}
-
-/** Stops before combining two expressions that are too large to work through. */
-internal fun requireWorkableStep(first: Expr, second: Expr) {
-    if (first.nodeCount.toLong() * second.nodeCount > STEP_LIMIT) throw MathException(MathError.Overflow)
-}
-
-fun Matrix.determinant(): Expr {
+private fun Matrix.expandedDeterminant(): Expr {
     if (!isSquare) throw MathException(MathError.DimensionMismatch)
     val size = rowCount
     // Entries that are not fractions are expanded by cofactors, which divides by none of them.
@@ -49,15 +29,11 @@ fun Matrix.determinant(): Expr {
             sign = -sign
         }
         val pivot = working[column][column]
-        requireWorkablePivot(pivot)
-        requireWorkableStep(result, pivot)
         result = (result * pivot).expanded()
         for (other in (column + 1) until size) {
             if (working[other][column].isZeroEntry) continue
-            requireWorkableStep(working[other][column], pivot)
             val factor = working[other][column].dividedBy(pivot)
             for (k in column until size) {
-                requireWorkableStep(factor, working[column][k])
                 working[other][k] = (working[other][k] - factor * working[column][k]).expanded()
             }
         }
@@ -85,7 +61,9 @@ private fun minor(rows: List<List<Expr>>, removingRow: Int, column: Int): List<L
     rows.filterIndexed { rowIndex, _ -> rowIndex != removingRow }
         .map { line -> line.filterIndexed { colIndex, _ -> colIndex != column } }
 
-fun Matrix.inverse(): Matrix {
+fun Matrix.inverse(): Matrix = boundedMatrixWork { eliminatedInverse() }
+
+private fun Matrix.eliminatedInverse(): Matrix {
     if (!isSquare) throw MathException(MathError.DimensionMismatch)
     val size = rowCount
     if (freeSymbols.isEmpty()) {
@@ -111,13 +89,17 @@ fun Matrix.inverse(): Matrix {
     }
 }
 
-fun Matrix.reducedRowEchelonForm(): Matrix {
+fun Matrix.reducedRowEchelonForm(): Matrix = boundedMatrixWork { rowReduced() }
+
+private fun Matrix.rowReduced(): Matrix {
     if (freeSymbols.isNotEmpty()) throw MathException(MathError.Unsupported)
     val (reduced, _) = Matrix.reduce(rows, pivotColumns = columnCount)
     return Matrix(rowCount = rowCount, columnCount = columnCount, entries = reduced.flatten())
 }
 
-fun Matrix.rank(): Int {
+fun Matrix.rank(): Int = boundedMatrixWork { pivotCount() }
+
+private fun Matrix.pivotCount(): Int {
     if (freeSymbols.isNotEmpty()) throw MathException(MathError.Unsupported)
     return Matrix.reduce(rows, pivotColumns = columnCount).second.size
 }
@@ -141,16 +123,13 @@ internal fun Matrix.Companion.reduce(
             working[row] = tmp
         }
         val pivot = working[row][column]
-        requireWorkablePivot(pivot)
         for (k in 0 until width) {
-            requireWorkableStep(working[row][k], pivot)
             working[row][k] = working[row][k].dividedBy(pivot).expanded()
         }
         for (other in working.indices) {
             if (other == row || working[other][column].isZeroEntry) continue
             val factor = working[other][column]
             for (k in 0 until width) {
-                requireWorkableStep(factor, working[row][k])
                 working[other][k] = (working[other][k] - factor * working[row][k]).expanded()
             }
         }

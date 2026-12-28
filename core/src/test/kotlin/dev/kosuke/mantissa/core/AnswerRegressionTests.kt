@@ -236,7 +236,7 @@ class LostSolutionTests {
                 "1*x^2+e*y^2+π*z=√3, √7*x+√3*y+√7*z=i, i*x+i*y+e*z=-1",
             )) {
                 val error = assertThrows(CalculatorException::class.java, { Calculator().solve(system) }, system)
-                assertEquals(CalculatorError.Math(MathError.Overflow), error.error, system)
+                assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.System), error.error, system)
             }
         }
     }

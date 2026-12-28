@@ -40,6 +40,7 @@ fun Expr.raisedTo(exponent: Expr): Expr {
 }
 
 internal fun makeSum(terms: List<Expr>): Expr {
+    WorkLimit.spend(terms.size)
     var constant = Rational.ZERO
     val order = ArrayList<Expr>()
     val coefficients = HashMap<Expr, Rational>()
@@ -93,6 +94,7 @@ private fun Expr.scaledBy(coefficient: Rational): Expr =
     }
 
 internal fun makeProduct(factors: List<Expr>): Expr {
+    WorkLimit.spend(factors.size)
     var coefficient = Rational.ONE
     val bases = ArrayList<Expr>()
     val exponents = HashMap<Expr, Expr>()

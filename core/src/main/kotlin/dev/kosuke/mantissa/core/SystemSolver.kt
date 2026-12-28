@@ -7,6 +7,9 @@ package dev.kosuke.mantissa.core
 private const val SUBSTITUTION_LIMIT = 1_000
 private const val SUBSTITUTED_VALUE_LIMIT = 200
 
+/** Substitution has grown past what can be worked through, which is not to say that there is no solution. */
+private class TooLargeToSubstitute : RuntimeException()
+
 /** Exact Gauss-Jordan linear system solver and nonlinear substitution solver. */
 internal object SystemSolver {
     fun ordered(symbols: Set<String>): List<String> {
@@ -15,7 +18,22 @@ internal object SystemSolver {
     }
 
     fun solve(equations: List<Expr>, unknowns: List<String>): Solved? {
-        solveLinear(equations, unknowns)?.let { return it }
+        try {
+            WorkLimit.bounded { solveLinear(equations, unknowns) }?.let { return it }
+        } catch (_: WorkLimit.Exceeded) {
+            throw MathException(MathError.Overflow)
+        }
+        // A system that grows out of hand on the way is one this method does not solve.
+        return try {
+            WorkLimit.bounded { solveBySubstitution(equations, unknowns) }
+        } catch (_: TooLargeToSubstitute) {
+            null
+        } catch (_: WorkLimit.Exceeded) {
+            null
+        }
+    }
+
+    private fun solveBySubstitution(equations: List<Expr>, unknowns: List<String>): Solved? {
         val solutions = substitute(equations, unknowns) ?: return null
 
         val tuples = ArrayList<List<SolvedValue>>()
@@ -98,9 +116,7 @@ internal object SystemSolver {
             rows[row] = rows[found]
             rows[found] = tmp
             val pivot = rows[row][column]
-            requireWorkablePivot(pivot)
             for (index in 0..columns) {
-                requireWorkableStep(rows[row][index], pivot)
                 val scaled = try {
                     rows[row][index].dividedBy(pivot)
                 } catch (_: MathException) {
@@ -112,7 +128,6 @@ internal object SystemSolver {
                 if (other != row && !isZero(rows[other][column])) {
                     val factor = rows[other][column]
                     for (index in 0..columns) {
-                        requireWorkableStep(factor, rows[row][index])
                         rows[other][index] = (rows[other][index] - factor * rows[row][index]).expanded()
                     }
                 }
@@ -245,7 +260,7 @@ internal object SystemSolver {
     }
 
     private fun requireWorkableSize(expressions: List<Expr>, limit: Int) {
-        if (expressions.sumOf { it.nodeCount.toLong() } > limit) throw MathException(MathError.Overflow)
+        if (expressions.sumOf { it.nodeCount.toLong() } > limit) throw TooLargeToSubstitute()
     }
 
     private fun monomialSymbols(expression: Expr): List<String>? = when (expression) {

@@ -5,7 +5,9 @@ package dev.kosuke.mantissa.core
 private const val LAMBDA = "λ#"
 private const val EIGEN_LIMIT = 5
 
-fun Matrix.eigenvalues(): List<Expr> {
+fun Matrix.eigenvalues(): List<Expr> = boundedMatrixWork { characteristicRoots() }
+
+private fun Matrix.characteristicRoots(): List<Expr> {
     if (!isSquare) throw MathException(MathError.DimensionMismatch)
     if (freeSymbols.isNotEmpty() || rowCount > EIGEN_LIMIT) throw MathException(MathError.Unsupported)
     val size = rowCount
@@ -68,7 +70,9 @@ private fun eigenOrderKey(value: Expr): EigenOrderKey {
     return EigenOrderKey(2, BigDecimal(0), BigDecimal(0))
 }
 
-fun Matrix.eigenvectors(): Matrix {
+fun Matrix.eigenvectors(): Matrix = boundedMatrixWork { eigenbasis() }
+
+private fun Matrix.eigenbasis(): Matrix {
     val values = eigenvalues()
     val size = rowCount
     val columns = ArrayList<List<Expr>>(size)
