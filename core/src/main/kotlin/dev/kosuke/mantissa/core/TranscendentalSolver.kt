@@ -7,7 +7,7 @@ internal object TranscendentalSolver {
     fun solve(expression: Expr, variable: String): Solved? {
         if (expression.freeSymbols != setOf(variable)) return null
 
-        TrigonometricEquations.solve(expression, variable)?.let { return it }
+        TrigonometricEquations.solve(expression, variable)?.let { return withoutRepeats(it) }
 
         val strategies: List<(Expr, String) -> List<SolvedValue>?> = listOf(
             AbsoluteValueEquations::solve,
@@ -31,9 +31,62 @@ internal object TranscendentalSolver {
         return null
     }
 
+    /** Without the families that another already has in it (`2πn` beside `2πn/7`). Inequalities keep them, for the period. */
+    private fun withoutRepeats(solved: Solved): Solved {
+        if (solved !is Solved.Periodic) return solved
+        fun isWhole(value: Expr, unit: Expr): Boolean = try {
+            value.expanded().dividedBy(unit).rational?.isInteger == true
+        } catch (_: MathException) {
+            false
+        }
+        val kept = solved.families.toMutableList()
+        var index = 0
+        while (index < kept.size) {
+            val family = kept[index]
+            val isInAnother = kept.indices.any { other ->
+                other != index && isWhole(family.period, kept[other].period) &&
+                    isWhole(family.offset - kept[other].offset, kept[other].period)
+            }
+            if (isInAnother) kept.removeAt(index) else index += 1
+        }
+        return Solved.Periodic(variable = solved.variable, families = kept)
+    }
+
+    /**
+     * Whether every even root and logarithm in the expression is of something that has a real one at [x]: in complex
+     * numbers `√(x − 2) − √(5/2 − 4x)` is zero at 9/10, where neither root is real.
+     */
+    private fun isDefined(expression: Expr, variable: String, x: BigDecimal): Boolean {
+        val parts = expression.collectAll { part ->
+            when (part) {
+                is Expr.Power -> {
+                    val n = part.exponent.rational
+                    part.base.contains(variable) && n != null && !n.isInteger && n.denominator.isEven
+                }
+                is Expr.Function -> (part.function == MathFunction.Ln || part.function == MathFunction.Log) &&
+                    part.arguments[0].contains(variable)
+                else -> false
+            }
+        }
+        for (part in parts) {
+            val inside = when (part) {
+                is Expr.Power -> part.base
+                is Expr.Function -> part.arguments[0]
+                else -> continue
+            }
+            val value = try {
+                inside.approximation(precision = 40, values = mapOf(variable to x))
+            } catch (_: MathException) {
+                return false
+            }
+            if (value.isNegative && !value.isZero && (value.decimalOrder ?: Int.MIN_VALUE) >= -30) return false
+        }
+        return true
+    }
+
     fun verifies(value: SolvedValue, expression: Expr, variable: String): Boolean {
         val approximation = value.approximation ?: return false
-        if (!approximation.isReal) return false
+        if (!approximation.isReal || !isDefined(expression, variable, approximation.real)) return false
         val exact = value.exact
         if (exact != null) {
             val substituted = expression.substituting(variable, exact) ?: return false
@@ -196,13 +249,18 @@ internal object ExponentialEquations {
             }
         }
 
+        // g^(k(cx + d)) = g^(kd) · t^(k·c/G), with t = g^(Gx) and G the largest step that keeps every power whole, so
+        // that the equation in t is of the lowest degree (e^(3x) alone is t, not t³).
         var denominator = BigInt.ONE
+        var numerator = BigInt.ZERO
         for ((power, k) in powers.zip(exponents)) {
             val u = k * power.coefficient
             denominator = denominator / BigInt.gcd(denominator, u.denominator) * u.denominator
+            numerator = BigInt.gcd(numerator, u.numerator)
         }
-        val scale = denominator.asInt ?: return null
-        if (scale > 12) return null
+        val parts = denominator.asInt ?: return null
+        if (numerator.isZero || parts > 12) return null
+        val step = Rational(numerator, denominator)
         val t = "t"
         if (expression.contains(t)) return null
 
@@ -210,7 +268,7 @@ internal object ExponentialEquations {
             val index = powers.indexOfFirst { it.atom == part }
             if (index < 0) return@replacing null
             val power = powers[index]
-            val times = exponents[index] * power.coefficient * Rational(scale)
+            val times = exponents[index] * power.coefficient * step.reciprocal
             try {
                 val offset = common.raisedTo(power.constant * Expr.Number(exponents[index]))
                 val unknown = Expr.Symbol(t).raisedTo(Expr.Number(times))
@@ -249,7 +307,7 @@ internal object ExponentialEquations {
             } catch (_: MathException) {
                 continue
             }
-            SolvedValue.exact(Expr.Number(Rational(scale)) * logarithm)?.let { results.add(it) }
+            SolvedValue.exact(Expr.Number(step.reciprocal) * logarithm)?.let { results.add(it) }
         }
         return results
     }
@@ -323,6 +381,12 @@ internal object LogarithmicEquations {
             if (idx >= 0) Expr.Symbol(names[idx]) else null
         }?.expanded() ?: return null
 
+        // A polynomial in one logarithm (`ln²x + 5 ln x − 1`): the values of the logarithm first, then where it has them.
+        if (atoms.size == 1) {
+            val polynomial = linear.polynomial(names[0])
+            if (polynomial != null && polynomial.degree >= 2) return byValues(atoms[0], polynomial, variable)
+        }
+
         val coefficients = ArrayList<Expr>(names.size)
         var rest = linear
         for (name in names) {
@@ -377,6 +441,19 @@ internal object LogarithmicEquations {
         }
         val equation = (makeProduct(top) - target * makeProduct(bottom)).expanded()
         return TranscendentalSolver.realSolutions(equation, variable)
+    }
+
+    private fun byValues(atom: Expr, polynomial: Polynomial, variable: String): List<SolvedValue>? {
+        if (atom !is Expr.Function || polynomial.coefficients.any { it.freeSymbols.isNotEmpty() }) return null
+        val roots = EquationSolver.roots(polynomial) ?: return null
+        val results = ArrayList<SolvedValue>()
+        for (root in roots) {
+            if (!root.isReal) continue
+            val exact = root.exact ?: return null
+            val equation = (atom.arguments[0] - makePower(Expr.E, exact)).expanded()
+            results.addAll(TranscendentalSolver.realSolutions(equation, variable) ?: return null)
+        }
+        return results
     }
 }
 

@@ -149,16 +149,188 @@ internal object TrigonometricEquations {
     }
 
     fun solve(expression: Expr, variable: String): Solved? {
+        // `sin(x − 4) = 0` is x = 4 + πn: spreading it into sin x and cos x would give `atan(sin 4 / cos 4)` for the 4.
+        byFunction(expression, variable) { _, offset -> !offset.isZero }
+            ?.let { return checked(it, expression, variable) }
+        byAngle(expression, variable)?.let { return checked(it, expression, variable) }
+        byFunction(expression, variable) { function, _ -> function == MathFunction.Tan }
+            ?.let { return checked(it, expression, variable) }
+        // `sin 3x = cos x` has roots no polynomial in one sine or tangent can name, but the formulas give them.
+        twoTerms(expression, variable)?.let { return checked(it, expression, variable) }
+        return null
+    }
+
+    private fun byAngle(expression: Expr, variable: String): List<PeriodicSolution>? {
         val rewritten = rewritten(expression, variable) ?: return null
         val angleFamilies = solveForAngle(rewritten.equation, s, c) ?: return null
+        // x = ψ / a.
         val scale = makePower(rewritten.base, Expr.MINUS_ONE)
-        var families = angleFamilies.map { angle ->
+        return angleFamilies.map { angle ->
             PeriodicSolution(
                 offset = (angle.offset * scale).expanded(),
                 period = (angle.period * scale).expanded(),
             )
         }
-        families = merged(families.map(::normalised))
+    }
+
+    /**
+     * An equation in one sine, cosine or tangent of `u = ax + q` alone (`tan²x + 3 tan x = 1`, `sin(x − 4) = 1/2`): the
+     * values of the function, then every `u` that has them.
+     */
+    private fun byFunction(
+        expression: Expr,
+        variable: String,
+        applies: (MathFunction, Expr) -> Boolean,
+    ): List<PeriodicSolution>? {
+        val atoms = expression.collect { part ->
+            part is Expr.Function &&
+                (part.function == MathFunction.Sin || part.function == MathFunction.Cos || part.function == MathFunction.Tan) &&
+                part.arguments[0].contains(variable)
+        }
+        if (atoms.size != 1) return null
+        val atom = atoms[0] as? Expr.Function ?: return null
+        val function = atom.function
+        val angle = atom.arguments[0].polynomial(variable) ?: return null
+        if (angle.degree != 1 || !applies(function, angle.coefficients[0]) || expression.contains("tt")) return null
+        val replaced = expression.replacing { if (it == atom) Expr.Symbol("tt") else null } ?: return null
+        if (replaced.contains(variable)) return null
+        // What the denominators rule out is dropped when the families are checked.
+        val (numerator, denominators) = replaced.together(variable = "tt") ?: return null
+        val polynomial = numerator.polynomial("tt") ?: return null
+        if (polynomial.degree < 1 || polynomial.coefficients.any { it.freeSymbols.isNotEmpty() }) return null
+        val roots = EquationSolver.roots(polynomial) ?: return null
+        val slope = angle.coefficients[1].realValue ?: return null
+        if (slope.isZero) return null
+        val inverse = try {
+            Expr.ONE.dividedBy(angle.coefficients[1])
+        } catch (_: MathException) {
+            return null
+        }
+        val turn = if (function == MathFunction.Tan) Expr.PI else twoPi
+        val period = (turn * (if (slope.isNegative) -inverse else inverse)).expanded()
+        val families = ArrayList<PeriodicSolution>()
+        for (root in roots) {
+            if (!root.isReal) continue
+            // No angle has a sine or cosine beyond 1.
+            val real = root.approximation?.real
+            if (function != MathFunction.Tan && real != null && real.magnitude > BigDecimal(1)) continue
+            val exact = root.exact ?: return null
+            val inverseFunction = when (function) {
+                MathFunction.Sin -> MathFunction.Asin
+                MathFunction.Cos -> MathFunction.Acos
+                else -> MathFunction.Atan
+            }
+            val principal = try {
+                Expr.apply(inverseFunction, listOf(exact))
+            } catch (_: MathException) {
+                return null
+            }
+            val values = when (function) {
+                MathFunction.Sin -> listOf(principal, Expr.PI - principal)
+                MathFunction.Cos -> listOf(principal, -principal)
+                else -> listOf(principal)
+            }
+            for (value in values) {
+                val offset = ((value - angle.coefficients[0]) * inverse).expanded()
+                families.add(PeriodicSolution(offset = offset, period = period))
+            }
+        }
+        // Where the tangent has a pole, a fraction in it may still have a limit of zero (`cot u`): that angle is a
+        // candidate too.
+        if (function == MathFunction.Tan && denominators.isNotEmpty()) {
+            val offset = ((Expr.PI * Expr.fraction(1, 2) - angle.coefficients[0]) * inverse).expanded()
+            families.add(PeriodicSolution(offset = offset, period = period))
+        }
+        return families
+    }
+
+    private data class Term(
+        val coefficient: Rational,
+        val function: MathFunction,
+        val argument: Expr,
+    )
+
+    /** `±sin u ± sin v`, `±cos u ± cos v` or `±sin u ± cos v` with `u` and `v` linear: two linear equations modulo 2π. */
+    private fun twoTerms(expression: Expr, variable: String): List<PeriodicSolution>? {
+        if (expression !is Expr.Sum || expression.terms.size != 2) return null
+        fun parts(term: Expr): Term? {
+            var coefficient = Rational.ONE
+            var rest = term
+            if (term is Expr.Product && term.factors.size == 2) {
+                val number = term.factors[0]
+                if (number is Expr.Number) {
+                    coefficient = number.value
+                    rest = term.factors[1]
+                }
+            }
+            if (rest !is Expr.Function || (rest.function != MathFunction.Sin && rest.function != MathFunction.Cos)) {
+                return null
+            }
+            val linear = rest.arguments[0].polynomial(variable) ?: return null
+            if (linear.degree > 1) return null
+            return Term(coefficient, rest.function, rest.arguments[0])
+        }
+        var first = parts(expression.terms[0]) ?: return null
+        var second = parts(expression.terms[1]) ?: return null
+        val same = when (first.coefficient) {
+            second.coefficient -> false // F(u) + G(v) = 0, so F(u) = −G(v)
+            -second.coefficient -> true
+            else -> return null
+        }
+        if (first.function == MathFunction.Cos && second.function == MathFunction.Sin) {
+            first = second.also { second = first }
+        }
+        val u = first.argument
+        var v = second.argument
+        val halfTurn = Expr.PI * Expr.fraction(1, 2)
+        val branches = when {
+            first.function == MathFunction.Sin && second.function == MathFunction.Sin -> {
+                if (!same) v = -v
+                listOf(u - v, u + v - Expr.PI)
+            }
+            first.function == MathFunction.Cos && second.function == MathFunction.Cos -> {
+                if (!same) v += Expr.PI
+                listOf(u - v, u + v)
+            }
+            else -> {
+                if (!same) v += Expr.PI
+                listOf(halfTurn - u - v, halfTurn - u + v)
+            }
+        }
+
+        val families = ArrayList<PeriodicSolution>()
+        for (branch in branches) {
+            // α x + β = 2πn.
+            val linear = branch.expanded().polynomial(variable) ?: return null
+            if (linear.degree > 1) return null
+            val beta = linear.coefficients.firstOrNull() ?: Expr.ZERO
+            if (linear.degree == 0) {
+                // No x left: every x or none. Every x is an identity, which is asked about separately.
+                val turns = try {
+                    beta.dividedBy(twoPi)
+                } catch (_: MathException) {
+                    return null
+                }
+                if (turns.rational?.isInteger == true) return null
+                continue
+            }
+            val alpha = linear.coefficients[1]
+            val slope = alpha.realValue ?: return null
+            if (slope.isZero) return null
+            val inverse = try {
+                Expr.ONE.dividedBy(alpha)
+            } catch (_: MathException) {
+                return null
+            }
+            val offset = (-beta * inverse).expanded()
+            val period = (twoPi * (if (slope.isNegative) -inverse else inverse)).expanded()
+            families.add(PeriodicSolution(offset = offset, period = period))
+        }
+        return families
+    }
+
+    private fun checked(found: List<PeriodicSolution>, expression: Expr, variable: String): Solved {
+        var families = merged(found.map(::normalised))
         families = families.filter { family ->
             (-2..2).all { n ->
                 val value = SolvedValue.exact(family.offset + family.period * Expr.integer(n)) ?: return@all false
@@ -242,11 +414,12 @@ internal object TrigonometricEquations {
         for (root in roots) {
             val value = root.realValue ?: continue
             if (value.magnitude > BigDecimal(1)) continue
-            val exact = root.exact ?: continue
+            // A root with no exact form leaves no way to write its family, and an answer without it would be wrong.
+            val exact = root.exact ?: return null
             val arcsine = try {
                 Expr.apply(MathFunction.Asin, listOf(exact))
             } catch (_: MathException) {
-                continue
+                return null
             }
             families.add(AngleFamily(offset = arcsine, period = twoPi))
             if (value.magnitude != BigDecimal(1)) {
@@ -262,11 +435,11 @@ internal object TrigonometricEquations {
         for (root in roots) {
             val value = root.realValue ?: continue
             if (value.magnitude > BigDecimal(1)) continue
-            val exact = root.exact ?: continue
+            val exact = root.exact ?: return null
             val arccosine = try {
                 Expr.apply(MathFunction.Acos, listOf(exact))
             } catch (_: MathException) {
-                continue
+                return null
             }
             families.add(AngleFamily(offset = arccosine, period = twoPi))
             if (value.magnitude != BigDecimal(1)) {
@@ -346,11 +519,11 @@ internal object TrigonometricEquations {
             val roots = EquationSolver.roots(polynomial) ?: return null
             for (root in roots) {
                 if (!root.isReal) continue
-                val exact = root.exact ?: continue
+                val exact = root.exact ?: return null
                 val arctangent = try {
                     Expr.apply(MathFunction.Atan, listOf(exact))
                 } catch (_: MathException) {
-                    continue
+                    return null
                 }
                 families.add(AngleFamily(offset = Expr.integer(2) * arctangent, period = twoPi))
             }
@@ -381,7 +554,7 @@ internal object TrigonometricEquations {
     }
 
     private fun merged(families: List<PeriodicSolution>): List<PeriodicSolution> {
-        var current = families
+        var current = families.distinctBy { it.period to it.offset }
         while (true) {
             val remaining = current.toMutableList()
             val result = ArrayList<PeriodicSolution>()

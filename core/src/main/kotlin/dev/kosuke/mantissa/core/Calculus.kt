@@ -1,7 +1,5 @@
 package dev.kosuke.mantissa.core
 
-import kotlin.math.abs
-
 /** Dispatches `diff`, `int`, `lim`, and `sum` function calls from [Builder]. */
 internal class Calculus(
     val builder: Builder,
@@ -51,23 +49,48 @@ internal class Calculus(
 
         val lower = point(arguments[2])
         val upper = point(arguments[3])
-        requireNoInteriorSingularity(expression, variable, lower, upper)
-        val reversed = isReversedBounds(lower, upper)
-        val top = value(antiderivative, variable, upper, if (reversed) LimitSide.Right else LimitSide.Left)
-        val bottom = value(antiderivative, variable, lower, if (reversed) LimitSide.Left else LimitSide.Right)
-        if (top.containsInfinity || bottom.containsInfinity) throw MathException(MathError.Undefined)
-        return top - bottom
+        // Taken from the smaller end to the larger, so that "inside" and the side of each limit mean one thing.
+        return if (precedes(upper, lower)) {
+            -definite(expression, antiderivative, variable, upper, lower)
+        } else {
+            definite(expression, antiderivative, variable, lower, upper)
+        }
     }
 
-    private fun isReversedBounds(lower: LimitPoint, upper: LimitPoint): Boolean = when {
-        lower is LimitPoint.PlusInfinity -> upper !is LimitPoint.PlusInfinity
-        upper is LimitPoint.MinusInfinity -> lower !is LimitPoint.MinusInfinity
-        lower is LimitPoint.Finite && upper is LimitPoint.Finite -> {
-            val low = lower.value.realValue
-            val high = upper.value.realValue
-            low != null && high != null && low > high
+    private fun precedes(a: LimitPoint, b: LimitPoint): Boolean = when {
+        a === LimitPoint.MinusInfinity -> b !== LimitPoint.MinusInfinity
+        b === LimitPoint.PlusInfinity -> a !== LimitPoint.PlusInfinity
+        a is LimitPoint.Finite && b is LimitPoint.Finite -> {
+            val x = a.value.realValue
+            val y = b.value.realValue
+            x != null && y != null && x < y
         }
         else -> false
+    }
+
+    /**
+     * `F(upper) − F(lower)`, with the interval cut at every point inside it where the integrand may have no bound. The
+     * antiderivative has to stay finite on both sides of each, however it looks at the ends (`−1/x` across 0), and what
+     * it jumps by there is not part of the integral.
+     */
+    private fun definite(
+        f: Expr,
+        antiderivative: Expr,
+        variable: String,
+        lower: LimitPoint,
+        upper: LimitPoint,
+    ): Expr {
+        val jumps = ArrayList<Expr>()
+        for (point in singularities(f, variable, lower, upper)) {
+            val before = value(antiderivative, variable, LimitPoint.Finite(point), LimitSide.Left)
+            val after = value(antiderivative, variable, LimitPoint.Finite(point), LimitSide.Right)
+            if (before.containsInfinity || after.containsInfinity) throw MathException(MathError.Undefined)
+            jumps.add(after - before)
+        }
+        val top = value(antiderivative, variable, upper, LimitSide.Left)
+        val bottom = value(antiderivative, variable, lower, LimitSide.Right)
+        if (top.containsInfinity || bottom.containsInfinity) throw MathException(MathError.Undefined)
+        return top - bottom - makeSum(jumps)
     }
 
     private fun isGaussianLimits(arguments: List<Syntax>): Boolean {
@@ -96,119 +119,101 @@ internal class Calculus(
         return f.limit(variable, point, side)
     }
 
-    private fun requireNoInteriorSingularity(
-        f: Expr,
-        variable: String,
-        lower: LimitPoint,
-        upper: LimitPoint,
-    ) {
-        val lowFinite = if (lower is LimitPoint.Finite) lower.value.realValue ?: return else null
-        val highFinite = if (upper is LimitPoint.Finite) upper.value.realValue ?: return else null
-        val reversed = isReversedBounds(lower, upper)
-        val loPoint = if (reversed) upper else lower
-        val hiPoint = if (reversed) lower else upper
-        val loVal = if (reversed) highFinite else lowFinite
-        val hiVal = if (reversed) lowFinite else highFinite
-        if (loPoint == hiPoint && loPoint !is LimitPoint.Finite) return
+    /**
+     * The points strictly between the ends at which a part of [f] may have no bound: the zeros of what it divides by, and
+     * of the cosine under a tangent. Where they cannot be found there is no answer, rather than one that may be wrong. An
+     * end that is a letter leaves nothing to say.
+     */
+    private fun singularities(f: Expr, variable: String, lower: LimitPoint, upper: LimitPoint): List<Expr> {
+        val low = if (lower is LimitPoint.Finite) lower.value.realValue ?: return emptyList() else null
+        val high = if (upper is LimitPoint.Finite) upper.value.realValue ?: return emptyList() else null
+        val tolerance = BigDecimal(BigInt.ONE, -20)
+        val found = ArrayList<Pair<Expr, BigDecimal>>()
 
-        val together = f.together(variable = variable) ?: return
-        val near = BigDecimal(BigInt.ONE, -9)
-        val far = BigDecimal(BigInt.ONE, -8)
-        val big = BigDecimal(BigInt.ONE, 5)
-        for (denominator in together.denominators) {
-            val polynomial = denominator.base.polynomial(variable) ?: continue
-            if (polynomial.degree < 1) continue
-            val roots = EquationSolver.roots(polynomial) ?: continue
-            for (root in roots) {
-                val c = root.realValue ?: continue
-                val aboveLow = when (loPoint) {
-                    LimitPoint.MinusInfinity -> true
-                    LimitPoint.PlusInfinity -> false
-                    is LimitPoint.Finite -> c > loVal!!
-                }
-                val belowHigh = when (hiPoint) {
-                    LimitPoint.PlusInfinity -> true
-                    LimitPoint.MinusInfinity -> false
-                    is LimitPoint.Finite -> c < hiVal!!
-                }
-                if (!aboveLow || !belowHigh) continue
+        fun consider(point: Expr?, value: BigDecimal, zeroed: Expr) {
+            if (low != null && value - low < tolerance) return
+            if (high != null && high - value < tolerance) return
+            if (found.any { (it.second - value).magnitude < tolerance }) return
+            // A point known only as a decimal cannot be approached from its two sides. Nor can one that does not make the
+            // divisor exactly zero: the antiderivative, evaluated there, would look finite where it is not.
+            if (point == null || zeroed.substituting(variable, point)?.isZero != true) {
+                throw MathException(MathError.Unsupported)
+            }
+            found.add(point to value)
+        }
 
-                // If the combined numerator does not vanish at `root`, the pole cannot cancel.
-                if (!exprVanishesAt(together.numerator, variable, root, c)) {
-                    throw MathException(MathError.Undefined)
-                }
-
-                val cOrder = c.decimalOrder ?: 0
-                if (cOrder <= 1_000 && abs(c.exponent.toLong()) <= 1_000L) {
-                    // Numerator vanishes too: probe near the point at sufficient working precision to detect uncancelled poles.
-                    val probePrecision = maxOf(40, maxOf(cOrder, 0) + 25)
-                    for ((nearPt, farPt) in listOf((c - near) to (c - far), (c + near) to (c + far))) {
-                        val vNear = try {
-                            f.approximation(precision = probePrecision, values = mapOf(variable to nearPt))
-                        } catch (_: MathException) {
-                            null
-                        }
-                        if (vNear != null && vNear.magnitude > big) {
-                            val vFar = try {
-                                f.approximation(precision = probePrecision, values = mapOf(variable to farPt))
-                            } catch (_: MathException) {
-                                null
-                            }
-                            if (vFar == null || vNear.magnitude > vFar.magnitude * BigDecimal(5)) {
-                                throw MathException(MathError.Undefined)
-                            }
-                        }
-                    }
-                } else {
-                    // Huge exponent root where exact `c +/- 1e-9` cannot be formed: compare vanishing orders algebraically.
-                    var totalPoleOrder = 0
-                    for (d in together.denominators) {
-                        val poly = d.base.polynomial(variable) ?: continue
-                        var deriv = d.base
-                        var mult = 0
-                        while (mult < poly.degree) {
-                            if (!exprVanishesAt(deriv, variable, root, c)) break
-                            mult += 1
-                            deriv = try {
-                                deriv.derivative(variable)
-                            } catch (_: MathException) {
-                                break
-                            }
-                        }
-                        totalPoleOrder += mult * d.power
-                    }
-                    if (totalPoleOrder > 0) {
-                        var numDeriv = together.numerator
-                        for (k in 0 until totalPoleOrder) {
-                            if (!exprVanishesAt(numDeriv, variable, root, c)) {
-                                throw MathException(MathError.Undefined)
-                            }
-                            numDeriv = try {
-                                numDeriv.derivative(variable)
-                            } catch (_: MathException) {
-                                throw MathException(MathError.Undefined)
-                            }
-                        }
-                    }
-                }
+        val parts = f.collectAll { part ->
+            when (part) {
+                is Expr.Power -> part.base.contains(variable) && (part.exponent.rational?.signum ?: 0) < 0
+                is Expr.Function -> part.function == MathFunction.Tan && part.arguments[0].contains(variable)
+                else -> false
             }
         }
+        for (part in parts) {
+            val zeroed = when (part) {
+                is Expr.Power -> part.base
+                is Expr.Function -> try {
+                    Expr.apply(MathFunction.Cos, listOf(part.arguments[0]))
+                } catch (_: MathException) {
+                    throw MathException(MathError.Unsupported)
+                }
+                else -> continue
+            }
+            val solved = EquationSolver.solve(zeroed, variable)
+            if (solved == null) {
+                // With other letters there is nothing to go by. Without them the stretch is searched, because the solver
+                // claims nothing where it finds no root (`eˣ − x` has none).
+                if (zeroed.freeSymbols.all { it == variable } && seemsToVanish(zeroed, variable, low, high)) {
+                    throw MathException(MathError.Unsupported)
+                }
+                continue
+            }
+            when (solved) {
+                is Solved.Values -> for (value in solved.values) {
+                    if (!value.isReal) continue
+                    val approximation = value.approximation ?: continue
+                    consider(value.exact, approximation.real, zeroed)
+                }
+                is Solved.Periodic -> {
+                    // Points without end.
+                    if (low == null || high == null) throw MathException(MathError.Undefined)
+                    for (family in solved.families) {
+                        val offset = family.offsetApproximation
+                        val period = family.periodApproximation
+                        if (offset == null || period == null || period.signum <= 0) {
+                            throw MathException(MathError.Unsupported)
+                        }
+                        val first = (low - offset).dividedBy(period, precision = 40).floor
+                        val count = ((high - offset).dividedBy(period, precision = 40).floor - first).asInt
+                        if (count == null || count > 1000) throw MathException(MathError.Unsupported)
+                        for (step in 0..(count + 1)) {
+                            val n = first + BigInt(step)
+                            val point = makeSum(
+                                listOf(family.offset, makeProduct(listOf(Expr.Number(Rational(n)), family.period))),
+                            )
+                            consider(point, offset + BigDecimal(n, 0) * period, zeroed)
+                        }
+                    }
+                }
+                is Solved.None, is Solved.Truth -> Unit
+                else -> throw MathException(MathError.Unsupported)
+            }
+        }
+        return found.map { it.first }
     }
 
-    private fun exprVanishesAt(expr: Expr, variable: String, root: SolvedValue, c: BigDecimal): Boolean {
-        val exact = root.exact
-        if (exact != null) {
-            val substituted = expr.substituting(variable, exact) ?: return false
-            if (substituted.isZero) return true
-            if (substituted.freeSymbols.isNotEmpty()) return false
-            return substituted.isZeroValue
+    /** Whether sampling finds a zero strictly between the ends (looked for 100 past the other end where one is infinite). */
+    private fun seemsToVanish(f: Expr, variable: String, low: BigDecimal?, high: BigDecimal?): Boolean {
+        val renamed = if (variable == "x") f else f.substituting(variable, Expr.Symbol("x"))
+        if (renamed == null || renamed.freeSymbols != setOf("x")) return true
+        val window = NumericEquations.WINDOW
+        val from = low?.doubleValue ?: minOf(-window, (high?.doubleValue ?: 0.0) - window)
+        val to = high?.doubleValue ?: maxOf(window, (low?.doubleValue ?: 0.0) + window)
+        if (from >= to) return false
+        val margin = 1e-9 * maxOf(1.0, to - from)
+        return PlotAnalysis.points(listOf(PlotFunction(renamed)), from = from, to = to, samples = 8000).any {
+            it.kind == PlotPoint.Kind.Root && it.x > from + margin && it.x < to - margin
         }
-        val value = try {
-            expr.approximation(precision = 40, values = mapOf(variable to c))
-        } catch (_: MathException) {
-            return false
-        }
-        return (value.decimalOrder ?: Int.MIN_VALUE) < -20
     }
 
     /** `sum(f, k, a, b)`, with `b` possibly infinity. */

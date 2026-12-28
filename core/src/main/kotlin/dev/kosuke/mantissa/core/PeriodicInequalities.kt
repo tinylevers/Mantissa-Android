@@ -122,6 +122,13 @@ internal object PeriodicInequalities {
                 return null
             }
             if ((value.decimalOrder ?: Int.MIN_VALUE) < -25) return null
+            // The roots may repeat sooner than the sign does, and then two of their periods are not the whole story.
+            val later = try {
+                original.approximation(precision = 40, values = mapOf(variable to middle + whole))
+            } catch (_: MathException) {
+                return null
+            }
+            if (later.isNegative != value.isNegative) return null
             satisfied.add(InequalitySolver.satisfies(constraint.op, sign = if (value.isNegative) -1 else 1))
         }
         val includesPoints =

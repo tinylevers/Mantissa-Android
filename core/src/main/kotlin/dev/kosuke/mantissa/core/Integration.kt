@@ -892,8 +892,11 @@ private class Integrator(private val variable: String) {
         val shift = p / Rational(2)
         val remainder = q - shift * shift
         val middle = x + Expr.Number(shift)
+        // A quadratic with two real roots is negative between them.
         val ln = try {
-            Expr.apply(MathFunction.Ln, listOf(x * x + Expr.Number(p) * x + Expr.Number(q)))
+            var inside = x * x + Expr.Number(p) * x + Expr.Number(q)
+            if (remainder.signum < 0) inside = Expr.apply(MathFunction.Abs, listOf(inside))
+            Expr.apply(MathFunction.Ln, listOf(inside))
         } catch (_: MathException) {
             return null
         }

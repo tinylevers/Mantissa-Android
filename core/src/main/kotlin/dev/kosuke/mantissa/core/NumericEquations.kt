@@ -1,30 +1,24 @@
 package dev.kosuke.mantissa.core
 
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.acos
-import kotlin.math.acosh
-import kotlin.math.asin
-import kotlin.math.asinh
-import kotlin.math.atan
-import kotlin.math.atanh
-import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.cosh
-import kotlin.math.exp
-import kotlin.math.floor
-import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sinh
-import kotlin.math.sqrt
-import kotlin.math.tan
-import kotlin.math.tanh
+import kotlin.math.min
 
-/** Numerical solver for transcendental equations without closed forms (`[-100, 100]` sampling + 60-digit Newton refinement). */
+/**
+ * Real solutions of an equation that has no closed form (`e^x = x + 2`, `x = cos x`, `2^x = x²`), as decimals.
+ *
+ * The function is sampled between −100 and 100, a sign change or a touching of zero is spotted and located in `Double`
+ * (the same machinery that marks the roots of a graph), and each root is refined by Newton's method in 60 digits. A root
+ * that is a simple fraction is given as that fraction. It is also sampled, more coarsely, out to ±10⁴ and ±10⁸, so that a
+ * root beyond the window is not left out of the list (`ln x > x/1000` ends at 9118). An equation with no root found is
+ * not reported as having none, and one with very many, or one that repeats for ever, is not solved: a list would be only
+ * a part of the answer.
+ */
 internal object NumericEquations {
     const val WINDOW: Double = 100.0
+
+    /** The stretches beyond the window, on either side, each sampled as finely as the window. */
+    private val farther = listOf(100.0 to 1e4, 1e4 to 1e8)
     private const val MAX_ROOTS: Int = 30
     private const val SAMPLES: Int = 8000
 
@@ -34,15 +28,29 @@ internal object NumericEquations {
         } else {
             expression.substituting(variable, Expr.Symbol("x"))
         } ?: return null
-        if (plotted.freeSymbols != setOf("x")) return null
+        if (plotted.freeSymbols != setOf("x") || repeats(plotted)) return null
 
-        val f = DoubleExprCompiler.compile(plotted, variable = "x")
-        val found = findRoots1D(f, xMin = -WINDOW, xMax = WINDOW, samples = SAMPLES)
+        val function = PlotFunction(plotted)
+        val points = PlotAnalysis.points(listOf(function), from = -WINDOW, to = WINDOW, samples = SAMPLES)
+        val found = points.filter { it.kind == PlotPoint.Kind.Root }.map { it.x }.toMutableList()
+        val turns = points.filter { it.kind == PlotPoint.Kind.Minimum || it.kind == PlotPoint.Kind.Maximum }.map { it.x }
+        for (x in hiddenRoots(DoubleCompiler.compile(plotted), turns)) {
+            if (found.none { abs(it - x) < 1e-7 * max(abs(it), abs(x)) + 1e-14 }) found.add(x)
+        }
+        for ((near, far) in farther) {
+            for ((from, to) in listOf(-far to -near, near to far)) {
+                if (found.size > MAX_ROOTS) break
+                val beyond = PlotAnalysis.points(listOf(function), from = from, to = to, samples = SAMPLES)
+                    .filter { it.kind == PlotPoint.Kind.Root && abs(it.x) > near }
+                    .map { it.x }
+                found.addAll(beyond.filter { x -> found.none { abs(it - x) < 1e-7 * abs(x) } })
+            }
+        }
         if (found.isEmpty() || found.size > MAX_ROOTS) return null
 
         val values = ArrayList<SolvedValue>()
-        for (rootX in found) {
-            val start = BigDecimal.parse(rootX.toString()) ?: continue
+        for (x in found) {
+            val start = BigDecimal.parse(x.toString()) ?: continue
             val refined = refine(expression, variable, start = start) ?: continue
             val value = simpleFraction(refined, expression, variable)
                 ?: SolvedValue(exact = null, approximation = ComplexDecimal(real = refined))
@@ -52,6 +60,125 @@ internal object NumericEquations {
         }
         return if (values.isEmpty()) null else EquationSolver.sortedAndDistinct(values)
     }
+
+    /** Whether `x` appears only inside sines, cosines and tangents: whatever is true somewhere is true again and again. */
+    private fun repeats(expression: Expr): Boolean {
+        val outside = expression.replacing { part ->
+            if (part !is Expr.Function ||
+                part.function !in setOf(MathFunction.Sin, MathFunction.Cos, MathFunction.Tan) ||
+                part.arguments[0].polynomial("x")?.degree != 1
+            ) {
+                return@replacing null
+            }
+            Expr.Symbol("periodic")
+        }
+        return outside != null && !outside.contains("x")
+    }
+
+    /**
+     * The roots that even sampling steps over: close to where the function starts to be defined (`ln²x + 8 ln x + 1` is
+     * zero at 0.00035), close to zero, and two of them on either side of a turn. Looked for at distances that shrink by
+     * powers of ten.
+     */
+    private fun hiddenRoots(f: RealFunction, turns: List<Double>): List<Double> {
+        val step = 2 * WINDOW / (SAMPLES - 1)
+        val centres = ArrayList<Double>()
+        centres.add(0.0)
+        centres.addAll(turns)
+        var previous = -WINDOW
+        var isDefined = f(previous).isFinite()
+        for (index in 1 until SAMPLES) {
+            if (centres.size >= 100) break
+            val x = -WINDOW + index * step
+            if (f(x).isFinite() != isDefined) {
+                var inside = if (isDefined) previous else x
+                var outside = if (isDefined) x else previous
+                repeat(100) {
+                    val middle = (inside + outside) / 2
+                    if (f(middle).isFinite()) inside = middle else outside = middle
+                }
+                centres.add(inside)
+                isDefined = !isDefined
+            }
+            previous = x
+        }
+
+        val roots = ArrayList<Double>()
+        for (centre in centres.take(100)) {
+            for (side in doubleArrayOf(-1.0, 1.0)) {
+                // From one step away down to 10⁻¹⁵ of a step, four points to each power of ten.
+                var outer = Sample(centre + side * step, f(centre + side * step))
+                var before = outer
+                var distance = step
+                repeat(60) {
+                    distance *= 0.5623413251903491
+                    val inner = Sample(centre + side * distance, f(centre + side * distance))
+                    if (outer.y.isFinite() && inner.y.isFinite() && outer.y * inner.y < 0) {
+                        bisected(f, outer, inner)?.let { roots.add(it) }
+                    }
+                    // A dip toward zero between samples of one sign may cross it twice.
+                    if (before.y * outer.y > 0 && outer.y * inner.y > 0 && abs(outer.y) < abs(before.y) &&
+                        abs(outer.y) < abs(inner.y)
+                    ) {
+                        val across = crossing(f, before.x, inner.x, if (outer.y < 0) -1.0 else 1.0)
+                        if (across != null) {
+                            bisected(f, before, across)?.let { roots.add(it) }
+                            bisected(f, across, inner)?.let { roots.add(it) }
+                        }
+                    }
+                    before = outer
+                    outer = inner
+                }
+            }
+        }
+        return roots
+    }
+
+    /**
+     * A point between [a] and [b] where a function of the sign [sign] at both has the other one, found by closing in on
+     * its extremum.
+     */
+    private fun crossing(f: RealFunction, a: Double, b: Double, sign: Double): Sample? {
+        var low = min(a, b)
+        var high = max(a, b)
+        repeat(100) {
+            val first = low + (high - low) / 3
+            val second = high - (high - low) / 3
+            val u = f(first) * sign
+            val v = f(second) * sign
+            if (!u.isFinite() || !v.isFinite()) return null
+            if (u < 0) return Sample(first, u * sign)
+            if (v < 0) return Sample(second, v * sign)
+            if (u < v) high = second else low = first
+        }
+        return null
+    }
+
+    /** The zero between two points of opposite signs, or `null` when the sign changes at a pole. */
+    private fun bisected(f: RealFunction, a: Sample, b: Sample): Double? {
+        var low = a.x
+        var lowValue = a.y
+        var high = b.x
+        for (step in 0 until 200) {
+            val middle = (low + high) / 2
+            val value = f(middle)
+            if (value == 0.0) return middle
+            if (!value.isFinite()) return null
+            if ((value < 0) == (lowValue < 0)) {
+                low = middle
+                lowValue = value
+            } else {
+                high = middle
+            }
+        }
+        val x = (low + high) / 2
+        return if (abs(f(x)) <= 1e-6 * max(abs(a.y), abs(b.y))) x else null
+    }
+
+    private data class Sample(
+        val x: Double,
+        val y: Double,
+    )
 
     private fun refine(expression: Expr, variable: String, start: BigDecimal): BigDecimal? {
         fun value(x: BigDecimal): BigDecimal? {
@@ -107,360 +234,5 @@ internal object NumericEquations {
             if (TranscendentalSolver.verifies(candidate, expression, variable)) return candidate
         }
         return null
-    }
-
-    // MARK: 1D Root Finder (sign-change bisection + touching-zero extrema golden-section search)
-
-    private data class Sample(
-        val x: Double,
-        val y: Double,
-    )
-
-    private data class Extremum(
-        val x: Double,
-        val y: Double,
-        val isMaximum: Boolean,
-    )
-
-    private fun findRoots1D(f: (Double) -> Double, xMin: Double, xMax: Double, samples: Int): List<Double> {
-        val data = ArrayList<Sample>(samples)
-        for (index in 0 until samples) {
-            val x = xMin + (xMax - xMin) * index.toDouble() / (samples - 1).toDouble()
-            data.add(Sample(x = x, y = f(x)))
-        }
-        val roots = rootsOf(f, data).toMutableList()
-        for (extremum in extremaOf(f, data)) {
-            if (abs(extremum.y) < 1e-9 && roots.none { abs(it - extremum.x) < 1e-6 }) {
-                roots.add(extremum.x)
-            }
-        }
-        roots.sort()
-        return roots
-    }
-
-    private fun rootsOf(f: (Double) -> Double, data: List<Sample>): List<Double> {
-        val roots = ArrayList<Double>()
-        fun add(x: Double) {
-            if (roots.none { abs(it - x) < 1e-9 * max(1.0, abs(x)) }) {
-                roots.add(x)
-            }
-        }
-        for (index in 0 until (data.size - 1)) {
-            val p = data[index]
-            val q = data[index + 1]
-            if (!p.y.isFinite() || !q.y.isFinite()) continue
-            if (p.y == 0.0) {
-                add(p.x)
-                continue
-            }
-            if (p.y * q.y >= 0.0) continue
-
-            var low = p.x
-            var high = q.x
-            var lowValue = p.y
-            for (step in 0 until 200) {
-                val middle = (low + high) / 2.0
-                val value = f(middle)
-                if (!value.isFinite()) break
-                if (value == 0.0) {
-                    low = middle
-                    high = middle
-                    break
-                }
-                if ((value < 0.0) == (lowValue < 0.0)) {
-                    low = middle
-                    lowValue = value
-                } else {
-                    high = middle
-                }
-                if (high - low <= 1e-15 * max(1.0, abs(low))) break
-            }
-            val x = (low + high) / 2.0
-            val y = f(x)
-            if (y.isFinite() && abs(y) <= 1e-6 * max(abs(p.y), abs(q.y)) + 1e-9) {
-                add(x)
-            }
-        }
-        return roots
-    }
-
-    private fun extremaOf(f: (Double) -> Double, data: List<Sample>): List<Extremum> {
-        val found = ArrayList<Extremum>()
-        if (data.size < 3) return found
-        var previousSign = 0.0
-        var previousStart = 0
-        for (index in 0 until (data.size - 1)) {
-            val a = data[index]
-            val b = data[index + 1]
-            if (!a.y.isFinite() || !b.y.isFinite()) {
-                previousSign = 0.0
-                continue
-            }
-            val slope = b.y - a.y
-            if (slope == 0.0) continue
-            val sign = if (slope > 0.0) 1.0 else -1.0
-            val prevSign = previousSign
-            val prevStart = previousStart
-            previousSign = sign
-            previousStart = index
-            if (prevSign == 0.0 || sign == prevSign) continue
-
-            val isMaximum = prevSign > 0.0
-            val low = data[prevStart].x
-            val high = b.x
-            val x = goldenSection(f, a = low, b = high, maximizing = isMaximum)
-            val y = f(x)
-            if (!y.isFinite() || abs(y) >= 1e12) continue
-            val step = (high - low) * 1e-4
-            val left = f(x - step)
-            val right = f(x + step)
-            val tolerance = 1e-3 * max(1.0, abs(y))
-            if (!left.isFinite() || !right.isFinite() || abs(left - y) > tolerance || abs(right - y) > tolerance) {
-                continue
-            }
-            if (found.any { abs(it.x - x) < 1e-7 * max(1.0, abs(x)) }) continue
-            found.add(Extremum(x = x, y = y, isMaximum = isMaximum))
-        }
-        return found
-    }
-
-    private fun goldenSection(f: (Double) -> Double, a: Double, b: Double, maximizing: Boolean): Double {
-        val ratio = (sqrt(5.0) - 1.0) / 2.0
-        var low = a
-        var high = b
-        val sign = if (maximizing) -1.0 else 1.0
-        var c = high - ratio * (high - low)
-        var d = low + ratio * (high - low)
-        var fc = sign * f(c)
-        var fd = sign * f(d)
-        for (step in 0 until 200) {
-            if (high - low <= 1e-14 * max(1.0, abs(low))) break
-            if (fc < fd) {
-                high = d
-                d = c
-                fd = fc
-                c = high - ratio * (high - low)
-                fc = sign * f(c)
-            } else {
-                low = c
-                c = d
-                fc = fd
-                d = low + ratio * (high - low)
-                fd = sign * f(d)
-            }
-        }
-        return (low + high) / 2.0
-    }
-}
-
-private object DoubleExprCompiler {
-    fun compile(expression: Expr, variable: String = "x"): (Double) -> Double {
-        return when (expression) {
-            is Expr.Number -> {
-                val number = BigDecimal.fromRational(expression.value, precision = 20).doubleValue
-                return { _ -> number }
-            }
-            is Expr.Constant -> {
-                val number = when (expression.constant) {
-                    MathConstant.Pi -> Math.PI
-                    MathConstant.E -> Math.E
-                    MathConstant.Infinity -> Double.POSITIVE_INFINITY
-                    MathConstant.I -> Double.NaN
-                }
-                return { _ -> number }
-            }
-            is Expr.Symbol -> {
-                if (expression.name == variable) {
-                    return { x -> x }
-                } else {
-                    return { _ -> Double.NaN }
-                }
-            }
-            is Expr.Sum -> {
-                val parts = expression.terms.map { compile(it, variable) }
-                return { x ->
-                    var total = 0.0
-                    for (part in parts) total += part(x)
-                    total
-                }
-            }
-            is Expr.Product -> {
-                val parts = expression.factors.map { compile(it, variable) }
-                return { x ->
-                    var result = 1.0
-                    for (part in parts) result *= part(x)
-                    result
-                }
-            }
-            is Expr.Power -> compilePower(compile(expression.base, variable), expression.exponent, variable)
-            is Expr.Function -> {
-                val compiled = expression.arguments.map { compile(it, variable) }
-                compileFunction(expression.function, compiled)
-            }
-        }
-    }
-
-    private fun finiteOrUndefined(value: Double): Double = if (value.isInfinite()) Double.NaN else value
-
-    private fun roundNearestOrAway(value: Double): Double =
-        if (!value.isFinite()) {
-            value
-        } else if (value >= 0.0) {
-            floor(value + 0.5)
-        } else {
-            ceil(value - 0.5)
-        }
-
-    private fun tgamma(x: Double): Double {
-        if (x.isNaN()) return Double.NaN
-        if (x > 0.0) return exp(SpecialDouble.logGamma(x))
-        if (x == roundNearestOrAway(x)) return Double.NaN
-        return PI / (sin(PI * x) * exp(SpecialDouble.logGamma(1.0 - x)))
-    }
-
-    private fun compilePower(
-        base: (Double) -> Double,
-        exponent: Expr,
-        variable: String,
-    ): (Double) -> Double {
-        if (exponent is Expr.Number) {
-            val value = exponent.value
-            val whole = if (value.isInteger) value.numerator.asInt else null
-            if (whole != null) {
-                val n = whole.toDouble()
-                return { x -> finiteOrUndefined(base(x).pow(n)) }
-            }
-            val p = BigDecimal.fromRational(value, precision = 20).doubleValue
-            val oddDenominator = !value.denominator.isEven
-            val oddNumerator = !value.numerator.isEven
-            return { x ->
-                val b = base(x)
-                if (b >= 0.0) {
-                    finiteOrUndefined(b.pow(p))
-                } else if (!oddDenominator) {
-                    Double.NaN
-                } else {
-                    val magnitude = (-b).pow(p)
-                    finiteOrUndefined(if (oddNumerator) -magnitude else magnitude)
-                }
-            }
-        }
-        val power = compile(exponent, variable)
-        return { x ->
-            val b = base(x)
-            val p = power(x)
-            if (b >= 0.0 || p == roundNearestOrAway(p)) {
-                finiteOrUndefined(b.pow(p))
-            } else {
-                Double.NaN
-            }
-        }
-    }
-
-    private fun compileFunction(
-        function: MathFunction,
-        arguments: List<(Double) -> Double>,
-    ): (Double) -> Double {
-        val f = arguments[0]
-        return when (function) {
-            MathFunction.Sin -> { x -> sin(f(x)) }
-            MathFunction.Cos -> { x -> cos(f(x)) }
-            MathFunction.Tan -> { x -> tan(f(x)) }
-            MathFunction.Asin -> { x -> asin(f(x)) }
-            MathFunction.Acos -> { x -> acos(f(x)) }
-            MathFunction.Atan -> { x -> atan(f(x)) }
-            MathFunction.Sinh -> { x -> sinh(f(x)) }
-            MathFunction.Cosh -> { x -> cosh(f(x)) }
-            MathFunction.Tanh -> { x -> tanh(f(x)) }
-            MathFunction.Asinh -> { x -> asinh(f(x)) }
-            MathFunction.Acosh -> { x -> acosh(f(x)) }
-            MathFunction.Atanh -> { x -> atanh(f(x)) }
-            MathFunction.Ln -> { x ->
-                val v = f(x)
-                if (v > 0.0) ln(v) else Double.NaN
-            }
-            MathFunction.Log -> {
-                val base = arguments[1]
-                return { x ->
-                    val value = f(x)
-                    val radix = base(x)
-                    if (value > 0.0 && radix > 0.0) ln(value) / ln(radix) else Double.NaN
-                }
-            }
-            MathFunction.Abs -> { x -> abs(f(x)) }
-            MathFunction.Floor -> { x -> floor(f(x)) }
-            MathFunction.Ceil -> { x -> ceil(f(x)) }
-            MathFunction.Round -> { x -> roundNearestOrAway(f(x)) }
-            MathFunction.Factorial -> { x ->
-                val n = f(x)
-                if (n >= 0.0 && n == roundNearestOrAway(n) && n <= 170.0) tgamma(n + 1.0) else Double.NaN
-            }
-            MathFunction.Combinations, MathFunction.Permutations -> {
-                val r = arguments[1]
-                return { x ->
-                    val n = f(x)
-                    val k = r(x)
-                    if (n >= 0.0 && k >= 0.0 && k <= n &&
-                        n == roundNearestOrAway(n) && k == roundNearestOrAway(k) && n <= 170.0
-                    ) {
-                        val permutations = tgamma(n + 1.0) / tgamma(n - k + 1.0)
-                        if (function == MathFunction.Permutations) permutations else permutations / tgamma(k + 1.0)
-                    } else {
-                        Double.NaN
-                    }
-                }
-            }
-            MathFunction.Erf -> { x -> 1.0 - SpecialDouble.erfc(f(x)) }
-            MathFunction.Erfc -> { x -> SpecialDouble.erfc(f(x)) }
-            MathFunction.Probit -> { x -> NormalDouble.quantile(f(x)) }
-            MathFunction.Gamma -> { x -> tgamma(f(x)) }
-            MathFunction.Gammainc -> {
-                val argument = arguments[1]
-                return { x -> SpecialDouble.gamma(f(x), argument(x)).first }
-            }
-            MathFunction.Gammaincinv -> {
-                val probability = arguments[1]
-                return { x -> SpecialDouble.inverseGamma(f(x), probability(x)) }
-            }
-            MathFunction.Betainc -> {
-                val a = arguments[1]
-                val b = arguments[2]
-                return { x ->
-                    val t = f(x)
-                    SpecialDouble.beta(t, 1.0 - t, a(x), b(x)).first
-                }
-            }
-            MathFunction.Betaincinv -> {
-                val a = arguments[1]
-                val b = arguments[2]
-                return { x -> SpecialDouble.inverseBeta(f(x), a(x), b(x)) }
-            }
-            MathFunction.Gcd, MathFunction.Lcm -> {
-                val other = arguments[1]
-                return { x ->
-                    val a = f(x)
-                    val b = other(x)
-                    if (a == roundNearestOrAway(a) && b == roundNearestOrAway(b) && abs(a) < 1e15 && abs(b) < 1e15) {
-                        var p = abs(a).toLong()
-                        var q = abs(b).toLong()
-                        val product = p * q
-                        while (q != 0L) {
-                            val tmp = q
-                            q = p % q
-                            p = tmp
-                        }
-                        if (function == MathFunction.Gcd) {
-                            p.toDouble()
-                        } else if (p == 0L) {
-                            0.0
-                        } else {
-                            (product / p).toDouble()
-                        }
-                    } else {
-                        Double.NaN
-                    }
-                }
-            }
-        }
     }
 }

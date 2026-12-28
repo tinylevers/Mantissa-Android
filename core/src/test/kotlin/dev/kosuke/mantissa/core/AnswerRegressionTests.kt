@@ -1,0 +1,162 @@
+package dev.kosuke.mantissa.core
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+private fun mathError(input: String, expected: MathError) {
+    val error = assertThrows(CalculatorException::class.java, { Calculator().evaluate(input) }, input)
+    assertEquals(CalculatorError.Math(expected), error.error, input)
+}
+
+private fun exact(input: String): String = Calculator().evaluate(input).exact.toString()
+
+/** Port of the iOS `CalculusRegressionTests` and the divergence cases of `LimitsAndSumsTests`: the same inputs, the same answers. */
+class CalculusRegressionTests {
+    @Test
+    fun aPoleOfAShiftedSineOrCosineMakesTheIntegralDiverge() {
+        for (input in listOf(
+            "int(1/sin(x-4),x,2,6)", "int(1/sin(x-1),x,0,2)", "int(1/cos(x-1),x,0,3)", "int(cos(x-4)/sin(x-4),x,2,6)",
+        )) {
+            mathError(input, MathError.Undefined)
+        }
+    }
+
+    @Test
+    fun aDivergenceInsideTheIntervalIsFound() {
+        for (input in listOf(
+            "int(1/x^2,x,-∞,∞)", "int(1/x^3,x,-∞,∞)", "int(1/x^2,x,-1,∞)", "int(1/x^2,x,-∞,1)", "int(1/x^2,x,1,-1)",
+            "int(1/(x-1)^2,x,0,∞)", "int(x/(x^2-1),x,-2,2)", "int(1/x^2+1/x^3,x,-1,1)", "int(tan(x),x,0,3)",
+            "int(1/cos(x)^2,x,0,3)", "int(1/sin(x)^2,x,-1,1)", "int(1/sin(x)^2,x,1,4)", "int(cos(x)/sin(x),x,-1,1)",
+            "int(cos(x)/sin(x)^2,x,-1,1)", "int(e^x/(e^x-1)^2,x,-1,1)", "int(1/(x*ln(x)),x,1/2,2)",
+            "int(1/(x*ln(x)^2),x,1/2,2)",
+        )) {
+            mathError(input, MathError.Undefined)
+        }
+    }
+
+    @Test
+    fun aFiniteAreaNextToSuchAPointIsStillGiven() {
+        for ((input, expected) in listOf(
+            "int(1/x^(2/3),x,-1,1)" to "6", "int(x^(-1/3),x,-1,8)" to "9/2", "int(1/x^2,x,∞,1)" to "-1",
+            "int(1/(x-1)^2,x,2,∞)" to "1", "int((e^x-1)/(e^x-x),x,0,1)" to "ln(abs(-1 + e))",
+            "int((e^x-1)/(e^x-x)^2,x,0,∞)" to "1", "int(tan(x),x,-1,1)" to "0",
+        )) {
+            assertEquals(expected, exact(input), input)
+        }
+    }
+
+    @Test
+    fun throughAPoleKnownOnlyAsADecimalThereIsNoAnswer() {
+        // x + e^x is zero near −0.567.
+        mathError("int((1+e^x)/(x+e^x),x,-1,0)", MathError.Unsupported)
+        mathError("int((1+e^x)/(x+e^x),x,-2,1)", MathError.Unsupported)
+    }
+
+    @Test
+    fun theLogarithmOfAQuadraticWithRealRootsIsOfItsAbsoluteValue() {
+        assertEquals("ln(abs(x^2 - 2))/2", exact("int(x/(x^2-2))"))
+        assertNotNull(Calculator().evaluate("int((x+2)/(x^2+3x-1),x,-2,-1)").approximation)
+    }
+
+    @Test
+    fun aLimitThatComesInSlowlyIsFollowed() {
+        for ((input, expected) in listOf(
+            "int(1/x^(3/2),x,1,∞)" to "2", "int(x^(-4/3),x,1,∞)" to "3", "lim(x^(-1/2),x,∞)" to "0",
+            "lim(ln(x)/x^(1/6),x,∞)" to "0", "lim(e^(1/x),x,0,1)" to "∞",
+            "lim(√(x+√x)-√x,x,∞)" to "1/2", "lim(x^(1/6)*ln(x),x,0,1)" to "0",
+        )) {
+            assertEquals(expected, exact(input), input)
+        }
+    }
+
+    @Test
+    fun oneThatStillCreepsIsNotSaidToHaveNoLimit() {
+        for (input in listOf("lim(1/ln(x),x,∞)", "lim(ln(ln(x)),x,∞)", "lim((1+1/x)^(x^2)*e^(-x),x,∞)")) {
+            mathError(input, MathError.Unsupported)
+        }
+    }
+}
+
+/**
+ * Port of the iOS `LostSolutionTests`. Each of these once came out as no solution, every solution, or only some of them.
+ */
+class LostSolutionTests {
+    private fun answer(text: String, unit: AngleUnit = AngleUnit.Radians): List<String> =
+        when (val solved = Calculator(CalculatorSettings(angleUnit = unit)).solve(text)) {
+            is Solved.Values -> solved.values.map { value ->
+                value.exact?.toString() ?: ("≈" + value.approximation!!.real.roundedToSignificantDigits(6).toString())
+            }
+            is Solved.Periodic -> solved.families.map { "${it.offset} + ${it.period} n" }
+            is Solved.Intervals -> solved.intervals.map { interval ->
+                listOf(interval.lower, interval.upper).joinToString(" … ") { bound ->
+                    bound?.value?.approximation?.real?.roundedToSignificantDigits(6)?.toString() ?: "∞"
+                }
+            }
+            is Solved.None -> emptyList()
+            else -> throw AssertionError("$text gave another kind of answer: $solved")
+        }
+
+    @Test
+    fun trigonometricEquationsWithoutAPolynomialInOneFunction() {
+        for ((input, expected) in listOf(
+            "sin(3x)=cos(x)" to listOf("π/8 + π/2 n", "π/4 + π n"),
+            "sin(x-4)=0" to listOf("4 - π + π n"),
+            "sin(x-1)=1/2" to listOf("1 + π/6 + 2π n", "1 + 5π/6 + 2π n"),
+            "(1/tan(x))^2+1/tan(x)=2" to listOf("π/4 + π n", "π - atan(1/2) + π n"),
+        )) {
+            assertEquals(expected, answer(input), input)
+        }
+    }
+
+    @Test
+    fun aShiftedAngleInDegreesStaysAsWritten() {
+        assertEquals(listOf("30 + 180 n"), answer("sin(x-30)=0", AngleUnit.Degrees))
+        assertEquals(listOf("15 + 360 n", "255 + 360 n"), answer("cos(x+45)=1/2", AngleUnit.Degrees))
+    }
+
+    @Test
+    fun sineOfThreeXAgainstCosineIsNeitherEverywhereNorNowhere() {
+        for (input in listOf("sin(3x)>=cos(x)", "sin(3x)>cos(x)", "sin(3x)<cos(x)")) {
+            val solved = Calculator().solve(input)
+            assertTrue(solved is Solved.PeriodicIntervals, "$input gave $solved")
+        }
+    }
+
+    @Test
+    fun aQuadraticInALogarithmHasBothItsRoots() {
+        for ((input, expected) in listOf(
+            "ln(x)^2+5ln(x)-1=0" to listOf("e^(-√29/2)/e^(5/2)", "e^(√29/2)/e^(5/2)"),
+            "ln(x)^2+8ln(x)+1=0" to listOf("e^(-√15)/e^4", "e^(√15)/e^4"),
+            "ln(x)^2-3ln(x)+2=0" to listOf("e", "e^2"),
+            "ln(x)^2+3=0" to emptyList(),
+            "e^(3x+1)=-1" to emptyList(),
+        )) {
+            assertEquals(expected, answer(input), input)
+        }
+    }
+
+    @Test
+    fun aRootCloseToWhereAFunctionStartsOrFarFromTheOriginIsFound() {
+        assertEquals(listOf("≈0.000109673", "≈0.998999"), answer("x*ln(x)=-0.001"))
+        assertEquals(listOf("-200", "≈5.32459"), answer("e^x=x+200"))
+        assertEquals(listOf("1.001 … 9118.01"), answer("ln(x)>x/1000"))
+    }
+
+    @Test
+    fun aTermThatIsNotRealAtTheRootIsNotZeroThere() {
+        assertEquals(emptyList<String>(), answer("√(x-2)-√(5/2-4x)=0"))
+    }
+
+    @Test
+    fun anEquationThatRepeatsForEverIsNotAnsweredWithTheRootsOfOneStretch() {
+        for (input in listOf("sin(x)^3+sin(x)=1", "x*sin(x)=1", "tan(2x-90)^2+tan(2x-90)=2")) {
+            val error = assertThrows(CalculatorException::class.java, {
+                Calculator(CalculatorSettings(angleUnit = AngleUnit.Degrees)).solve(input)
+            }, input)
+            assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation), error.error, input)
+        }
+    }
+}

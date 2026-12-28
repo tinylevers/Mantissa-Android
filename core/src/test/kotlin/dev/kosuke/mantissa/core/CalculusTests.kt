@@ -431,7 +431,8 @@ class CalculusTests {
         val pole2 = assertThrows(CalculatorException::class.java) { Calculator().evaluate("int(1/(x-10^50),x,0,10^51)") }
         assertEquals(CalculatorError.Math(MathError.Undefined), pole2.error)
         val pole3 = assertThrows(CalculatorException::class.java) { Calculator().evaluate("int(1/(x-10^100000001),x,0,10^100000002)") }
-        assertEquals(CalculatorError.Math(MathError.Undefined), pole3.error)
+        // A pole this far out cannot be approached from its two sides, so there is no answer rather than a claim.
+        assertEquals(CalculatorError.Math(MathError.Unsupported), pole3.error)
 
         // Removable singularities still evaluate cleanly.
         assertEquals("4", exact("int((x^2-1)/(x-1),x,0,2)"))
