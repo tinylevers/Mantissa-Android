@@ -239,6 +239,23 @@ class LostSolutionTests {
         }
     }
 
+    @Test
+    fun cumulativeDistributionsAtTheLargestCountsFinishQuickly() {
+        assertTimeoutPreemptively(Duration.ofSeconds(30)) {
+            for (input in listOf(
+                "binomcdf(2000,0.123456789,1999)", "poissoncdf(3,10000)", "poissoncdf(1/3,2000)", "binominv(2000,1/3,0.99)",
+            )) {
+                Calculator().evaluate(input)
+            }
+        }
+        // p = 7/10: 0.3³ + 3·0.7·0.3² = 27/125 · 1/8, and the ends of the range.
+        assertEquals("27/125", exact("binomcdf(3,0.7,1)"))
+        assertEquals("1", exact("binomcdf(3,1,3)"))
+        assertEquals("0", exact("binomcdf(3,1,2)"))
+        assertEquals("1", exact("binomcdf(3,0,0)"))
+        assertEquals("5/(2e)", exact("poissoncdf(1,2)"))
+    }
+
     /** A matrix of square roots of different primes, the worst case for elimination. */
     private fun roots(size: Int): String {
         val primes = generateSequence(2) { it + 1 }

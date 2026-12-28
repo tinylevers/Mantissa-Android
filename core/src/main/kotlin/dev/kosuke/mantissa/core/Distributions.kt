@@ -54,6 +54,23 @@ object Distributions {
 
     // Binomial
 
+    /**
+     * The numbers of ways of `0…k` successes, each as a whole multiple of `1 / b^n` for `p = a / b`: adding them over one
+     * denominator reduces once, where adding the fractions term by term takes minutes.
+     */
+    private fun binomialNumerators(n: Int, p: Rational): Sequence<BigInt> {
+        val success = p.numerator
+        val failure = p.denominator - p.numerator
+        if (failure.isZero) return sequence { for (k in 0..n) yield(if (k == n) success.power(n) else BigInt.ZERO) }
+        return sequence {
+            var term = failure.power(n)
+            for (k in 0..n) {
+                yield(term)
+                term = term * BigInt(n - k) * success / (BigInt(k + 1) * failure)
+            }
+        }
+    }
+
     private fun combinations(n: Int, k: Int): BigInt =
         NumberTheory.combinations(n, k) ?: throw MathException(MathError.Overflow)
 
@@ -73,20 +90,18 @@ object Distributions {
             }
             FunctionName.Binomcdf -> {
                 val k = floorAt(x[2], upper = n)
-                var sum = Rational.ZERO
-                if (k >= 0) {
-                    for (j in 0..k) {
-                        sum += binomialMass(n, j, p)
-                    }
-                }
-                Expr.Number(sum)
+                if (k < 0) return Expr.ZERO
+                var sum = BigInt.ZERO
+                for (numerator in binomialNumerators(n, p).take(k + 1)) sum += numerator
+                Expr.Number(Rational(sum, p.denominator.power(n)))
             }
             else -> {
                 val q = probability(x[2])
-                var sum = Rational.ZERO
-                for (k in 0..n) {
-                    sum += binomialMass(n, k, p)
-                    if (sum >= q) return Expr.integer(k)
+                val reached = q.numerator * p.denominator.power(n)
+                var sum = BigInt.ZERO
+                binomialNumerators(n, p).forEachIndexed { k, numerator ->
+                    sum += numerator
+                    if (sum * q.denominator >= reached) return Expr.integer(k)
                 }
                 Expr.integer(n)
             }
@@ -142,11 +157,15 @@ object Distributions {
             FunctionName.Poissoncdf -> {
                 val k = floorAt(x[1], upper = MAX_COUNT)
                 if (k < 0) return Expr.ZERO
-                var sum = Rational.ZERO
-                for (j in 0..k) {
-                    sum += poissonTerm(rate, j)
+                // Σ λ^j / j! over the one denominator b^k k!, for λ = a / b.
+                var term = rate.denominator.power(k) * (NumberTheory.factorial(k) ?: throw MathException(MathError.Overflow))
+                val denominator = term
+                var sum = term
+                for (j in 0 until k) {
+                    term = term * rate.numerator / (rate.denominator * BigInt(j + 1))
+                    sum += term
                 }
-                decay * Expr.Number(sum)
+                decay * Expr.Number(Rational(sum, denominator))
             }
             else -> {
                 val q = probability(x[1])
