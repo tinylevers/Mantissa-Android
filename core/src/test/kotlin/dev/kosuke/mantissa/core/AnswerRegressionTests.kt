@@ -232,6 +232,8 @@ class LostSolutionTests {
                 "√7*x+√7*y+e*z=√5, √2*x+√3*y+i*z=-1, -1*x+1*y+-1*z=a, 1/3*x^2+1*y+π*z=e",
                 "e*x+10^8*y+√3*z+1/3*w=π, √5*x+1*y+1*z+-1*w^2=π, e*x+√7*y+√5*z+√5*w=a, -1*x+e*y+-1*z+1*w=10^8, " +
                     "π*x+e*y+10^8*z+1/3*w^2=2",
+                "e*x+π*y+√3*z=√2, i*x+π*y+1*z^2=π, 1/3*x+√5*y+2*z=2",
+                "1*x^2+e*y^2+π*z=√3, √7*x+√3*y+√7*z=i, i*x+i*y+e*z=-1",
             )) {
                 val error = assertThrows(CalculatorException::class.java, { Calculator().solve(system) }, system)
                 assertEquals(CalculatorError.Math(MathError.Overflow), error.error, system)

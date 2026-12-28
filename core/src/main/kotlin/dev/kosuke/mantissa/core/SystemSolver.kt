@@ -199,6 +199,7 @@ internal object SystemSolver {
                 for (solution in inner) {
                     var resolved: Expr? = value
                     for ((name, assigned) in solution) {
+                        requireWorkableSize(listOf(assigned), SUBSTITUTED_VALUE_LIMIT)
                         resolved = resolved?.substituting(name, assigned)
                     }
                     val finalValue = resolved ?: continue
@@ -274,6 +275,7 @@ internal object SystemSolver {
         for (equation in equations) {
             var value: Expr? = equation
             for ((name, assigned) in solution) {
+                requireWorkableSize(listOf(assigned), SUBSTITUTED_VALUE_LIMIT)
                 value = value?.substituting(name, assigned)
             }
             val finalValue = value ?: return false
