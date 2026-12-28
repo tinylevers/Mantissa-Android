@@ -1,8 +1,5 @@
 package dev.kosuke.mantissa.ui.keyboard
 
-import dev.kosuke.mantissa.ui.math.isMathVariable
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,6 +30,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +71,10 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -85,6 +88,7 @@ import dev.kosuke.mantissa.accessibility.SpokenMath
 import dev.kosuke.mantissa.core.MathNode
 import dev.kosuke.mantissa.model.KeyAction
 import dev.kosuke.mantissa.model.KeyboardMode
+import dev.kosuke.mantissa.ui.math.isMathVariable
 import dev.kosuke.mantissa.ui.theme.LocalMantissaPalette
 import java.util.Locale
 import kotlin.math.hypot
@@ -490,15 +494,20 @@ private fun <T> PageTabStrip(
                     .background(if (isSelected) palette.segmentSelected else Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                // A long name at a large text size is set smaller rather than cut off.
+                BasicText(
                     text = title,
-                    color = if (isSelected) palette.primaryText else palette.supportingText,
-                    fontSize = tabFontSize,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    style = LocalTextStyle.current.merge(
+                        color = if (isSelected) palette.primaryText else palette.supportingText,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    ),
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = tabFontSize, stepSize = 0.5.sp),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
                         .clearAndSetSemantics {},
                 )
             }
