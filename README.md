@@ -37,6 +37,7 @@ Answers that differ because a fault has been fixed here and not yet in the iOS a
 - A root where the curve only touches the axis is found: `e^x = x + 1` gives 0 and `ln(x) = x - 1` gives 1.
 - Equations whose solutions lie beside every pole of the gamma function, such as `gamma(x) = 1`, are reported as not supported instead of listing only some.
 - The graph of `1/gamma(x)` marks all its zeros.
+- No root or minimum is marked where a graph's value underflows to zero over a stretch, as near the root of `(x+1)^300`.
 - A determinant of up to 6 rows with roots or constants in it is a plain sum of products, not a nested fraction.
 - Matrices and systems of equations with many different roots or constants, which would run for minutes or never end, are given up on: they are reported as too large or as not supported.
 - An exact answer too large to write out (such as the roots of some systems with many square roots) is shown as a decimal only, or reported as too large where it has no decimal.
@@ -47,6 +48,7 @@ Differences that come from the platform:
 - Curves of a graph always differ by dashes as well as colour, because Android has no "Differentiate Without Colour" setting.
 - On a tablet, History and Settings open as dialogs where the iPad shows popovers.
 - Keyboard shortcuts use Ctrl where the iOS app uses Command.
+- The cursor blinks in two steps, as Android's text fields do, instead of fading.
 - The history and settings take part in Android's own backup.
 
 ## Privacy
