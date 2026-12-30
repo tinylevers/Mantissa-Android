@@ -39,7 +39,7 @@ Answers that differ because a fault has been fixed here and not yet in the iOS a
 - Graphs and roots with large exponents are not lost: `exp(1000(x-1)) = x/7` also gives the root near 0.998.
 - Equations whose solutions lie beside every pole of the gamma function, such as `gamma(x) = 1`, are reported as not supported instead of listing only some.
 - The graph of `1/gamma(x)` marks all its zeros.
-- No root or minimum is marked where a graph's value underflows to zero over a stretch, as near the root of `(x+1)^300`.
+- No root or turn is marked where a graph is zero over a stretch or too small to hold: near the root of `(x+1)^300`, beside 0 in `e^(-1/x)` or on a step of `floor x`. `floor(x) = 0` is reported as not supported instead of being given one point of the step.
 - A determinant of up to 6 rows with roots or constants in it is a plain sum of products, not a nested fraction.
 - Matrices and systems of equations with many different roots or constants, which would run for minutes or never end, are given up on: they are reported as too large or as not supported.
 - An exact answer too large to write out (such as the roots of some systems with many square roots) is shown as a decimal only, or reported as too large where it has no decimal.
