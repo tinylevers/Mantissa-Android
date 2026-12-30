@@ -290,6 +290,11 @@ class TranscendentalSolverTests {
     }
 
     @Test
+    fun twoRootsCloseTogetherAreBothListed() {
+        assertEquals(listOf("≈-8.1649658e-21", "≈8.1649658e-21"), decimals("cos(x)+10^(-40)=1+x^2"))
+    }
+
+    @Test
     fun aLargeExponentDoesNotHideARoot() {
         assertEquals("≈0.99805214", decimals("exp(1000(x-1))=x/7").last())
         assertEquals("≈993.08531", decimals("e^(x-1000)=x/10^6").last())

@@ -58,6 +58,12 @@ internal object NumericEquations {
             val root = root(expression, variable, start)
             if (root != null) {
                 values.add(root)
+                // At a turn the curve may cross twice, so close together that the samples saw one zero: the other root is
+                // looked for as far on the other side.
+                val first = root.approximation?.real
+                if (first != null && turns.any { abs(it - x) <= 1e-9 * max(1.0, abs(x)) }) {
+                    root(expression, variable, start + start - first)?.let(values::add)
+                }
                 continue
             }
             // Newton's method flies off from the very turn of a curve that only comes close to the axis: start beside it,
