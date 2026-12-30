@@ -57,6 +57,12 @@ class PlotFlatTests {
     }
 
     @Test
+    fun aFlatTurnAtARoundNumberIsMarkedThere() {
+        val turns = points("x^2-4").filter { it.kind == PlotPoint.Kind.Minimum }.map { it.x }
+        assertEquals(listOf(0.0), turns)
+    }
+
+    @Test
     fun aProductOfPowersOfEDoesNotOverflowPartWay() {
         val value = Calculator().plotFunctions("e^(1000(x-1))").single().bounded(1.001).value
         assertEquals(Math.E, value, 1e-9)

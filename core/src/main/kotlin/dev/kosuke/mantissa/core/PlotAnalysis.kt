@@ -1,6 +1,7 @@
 package dev.kosuke.mantissa.core
 
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /** A notable feature on a graph: root, axis intercept, local extremum, or intersection. */
@@ -274,7 +275,15 @@ object PlotAnalysis {
                 val isMaximum = previousSign > 0.0
                 val low = data[previousStart].x
                 val high = b.x
-                val x = goldenSection(f, from = low, to = high, maximizing = isMaximum)
+                var x = goldenSection(f, from = low, to = high, maximizing = isMaximum)
+                // The section stops some 1e-8 short of the turn of a flat curve: a round number that is at least as far
+                // along is the turn (0 for x² − 4, not 1.49e-8).
+                val rounded = Math.round(x * 1e6) / 1e6
+                if (abs(x - rounded) < 1e-7 * max(1.0, abs(x)) &&
+                    (if (isMaximum) f(rounded) >= f(x) else f(rounded) <= f(x))
+                ) {
+                    x = rounded
+                }
                 val y = f(x)
                 if (!y.isFinite() || abs(y) >= 1e12) continue
                 val peak = function.bounded(x)
