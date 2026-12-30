@@ -34,7 +34,9 @@ Features of iOS 1.3.0 that are not here yet:
 
 Answers that differ because a fault has been fixed here and not yet in the iOS app:
 
-- A root where the curve only touches the axis is found: `e^x = x + 1` gives 0 and `ln(x) = x - 1` gives 1.
+- A root where the curve only touches the axis is found: `e^x = x + 1` gives 0, `ln(x) = x - 1` gives 1 and `ln(x/π) = x/π - 1` gives ≈ 3.1415927.
+- A curve that only comes close to the axis is given no root (`e^(-1/x) = 0`). Where an equation has a root whose value is too small to work out, it is reported as not supported.
+- Graphs and roots with large exponents are not lost: `exp(1000(x-1)) = x/7` also gives the root near 0.998.
 - Equations whose solutions lie beside every pole of the gamma function, such as `gamma(x) = 1`, are reported as not supported instead of listing only some.
 - The graph of `1/gamma(x)` marks all its zeros.
 - No root or minimum is marked where a graph's value underflows to zero over a stretch, as near the root of `(x+1)^300`.
