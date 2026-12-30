@@ -52,16 +52,80 @@ internal object NumericEquations {
         if (found.isEmpty() || found.size > MAX_ROOTS) return null
 
         val values = ArrayList<SolvedValue>()
+        val missed = ArrayList<Double>()
         for (x in found) {
             val start = BigDecimal.parse(x.toString()) ?: continue
-            val refined = refine(expression, variable, start = start) ?: continue
-            val value = simpleFraction(refined, expression, variable)
-                ?: SolvedValue(exact = null, approximation = ComplexDecimal(real = refined))
-            if (TranscendentalSolver.verifies(value, expression, variable)) {
-                values.add(value)
+            val root = root(expression, variable, start)
+            if (root != null) {
+                values.add(root)
+                continue
+            }
+            // Newton's method flies off from the very turn of a curve that only comes close to the axis: start beside it,
+            // on either side.
+            val beside = if (valueAt(expression, variable, start, precision = 60) == null) {
+                emptyList()
+            } else {
+                val aside = BigDecimal(BigInt.ONE, -7) * maxOf(BigDecimal(1), start.magnitude)
+                listOf(start + aside, start - aside).mapNotNull { root(expression, variable, it) }
+            }
+            if (beside.isEmpty()) missed.add(x) else values.addAll(beside)
+        }
+        // Where the curve crosses at a value too small or too large to work out (`e^(3628800(x−e)) = x/7` just above 0)
+        // there is a root that cannot be given, and a list without it would be only a part of the answer.
+        val inDoubles = DoubleCompiler.compile(plotted)
+        if (missed.any { x -> crosses(expression, variable, inDoubles, x) && values.none { isNear(it, x) } }) return null
+        return if (values.isEmpty()) null else EquationSolver.sortedAndDistinct(values)
+    }
+
+    /** Whether the value has opposite signs on either side of [x], both in `Double` and where it can be worked out. */
+    private fun crosses(expression: Expr, variable: String, inDoubles: RealFunction, x: Double): Boolean {
+        val aside = 1e-9 * max(1.0, abs(x))
+        val low = inDoubles(x - aside)
+        val high = inDoubles(x + aside)
+        if (!(low < 0 && high > 0 || low > 0 && high < 0)) return false
+        fun value(at: Double): BigDecimal? =
+            BigDecimal.parse(at.toString())?.let { valueAt(expression, variable, it, precision = 60) }
+        val below = value(x - aside) ?: return true
+        val above = value(x + aside) ?: return true
+        return below.isZero || above.isZero || below.isNegative != above.isNegative
+    }
+
+    private fun isNear(value: SolvedValue, x: Double): Boolean {
+        val approximation = value.approximation?.real ?: return false
+        return abs(approximation.doubleValue - x) <= 1e-6 * max(1.0, abs(x))
+    }
+
+    /** The root that Newton's method reaches from [start], or `null` when it reaches none. */
+    private fun root(expression: Expr, variable: String, start: BigDecimal): SolvedValue? {
+        val newton = refine(expression, variable, start = start) ?: return null
+        var refined = newton.root
+        var exact: SolvedValue? = null
+        if (!newton.settled) {
+            val touched = touching(expression, variable, refined)
+            if (touched != null) {
+                refined = touched
+            } else {
+                // Still on the way somewhere, or in a tail that only comes close to the axis, however close: not a root,
+                // unless a fraction beside it solves the equation exactly or the value changes sign there.
+                exact = simpleFraction(refined, expression, variable)
+                if (exact == null && !changesSign(expression, variable, refined)) return null
             }
         }
-        return if (values.isEmpty()) null else EquationSolver.sortedAndDistinct(values)
+        val solved = exact
+            ?: simpleFraction(refined, expression, variable)
+            ?: SolvedValue(exact = null, approximation = ComplexDecimal(real = refined))
+        // An underflow looks like zero to every check: a point where the value cannot be worked out is not a root.
+        val at = solved.approximation?.real ?: return null
+        if (valueAt(expression, variable, at, precision = 60) == null) return null
+        return if (TranscendentalSolver.verifies(solved, expression, variable)) solved else null
+    }
+
+    /** Whether the value is zero at [x] or has opposite signs just below and just above it. */
+    private fun changesSign(expression: Expr, variable: String, x: BigDecimal): Boolean {
+        val step = BigDecimal(BigInt.ONE, -30) * maxOf(BigDecimal(1), x.magnitude)
+        val below = valueAt(expression, variable, x.adding(-step, precision = 70), precision = 60) ?: return false
+        val above = valueAt(expression, variable, x.adding(step, precision = 70), precision = 60) ?: return false
+        return below.isZero || above.isZero || below.isNegative != above.isNegative
     }
 
     /**
@@ -241,43 +305,96 @@ internal object NumericEquations {
         val y: Double,
     )
 
-    private fun refine(expression: Expr, variable: String, start: BigDecimal): BigDecimal? {
-        fun value(x: BigDecimal): BigDecimal? {
-            val result = try {
-                expression.approximation(precision = 60, values = mapOf(variable to x))
-            } catch (_: MathException) {
-                return null
-            }
-            val order = result.decimalOrder
-            if (order != null && abs(order) > 1000) return null
-            return result
+    /**
+     * The value at [x] to [precision] digits. A value of astronomical size (e^3628800·x) is no use to Newton's method, and
+     * subtracting two of them exactly would build an integer with millions of digits, so such a value is given up on.
+     */
+    private fun valueAt(expression: Expr, variable: String, x: BigDecimal, precision: Int): BigDecimal? {
+        val result = try {
+            expression.approximation(precision = precision, values = mapOf(variable to x))
+        } catch (_: MathException) {
+            return null
         }
+        val order = result.decimalOrder
+        return if (order != null && abs(order) > 1000) null else result
+    }
+
+    private data class Refined(
+        val root: BigDecimal,
+        /** False when the steps were still not small at the end. */
+        val settled: Boolean,
+    )
+
+    /** Newton's method with a numerical derivative. */
+    private fun refine(expression: Expr, variable: String, start: BigDecimal): Refined? {
+        fun value(x: BigDecimal): BigDecimal? = valueAt(expression, variable, x, precision = 60)
 
         var x = start
-        repeat(10) {
+        // Enough to come down to a pair of roots 10⁻¹⁵ apart from 10⁻⁷ beside it; a simple root takes two or three.
+        repeat(30) {
             val f = value(x) ?: return null
-            if (f.isZero) return x
+            if (f.isZero) return Refined(x, settled = true)
             val step = BigDecimal(BigInt.ONE, -25) * maxOf(BigDecimal(1), x.magnitude)
-            val f1 = value(x.adding(step, precision = 70)) ?: return x
+            val f1 = value(x.adding(step, precision = 70)) ?: return Refined(x, settled = false)
             val slope = try {
                 f1.adding(-f, precision = 70).dividedBy(step, precision = 60)
             } catch (_: MathException) {
-                return x
+                return Refined(x, settled = false)
             }
-            if (slope.isZero) return x
+            if (slope.isZero) return Refined(x, settled = false)
             val change = try {
                 f.dividedBy(slope, precision = 60)
             } catch (_: MathException) {
-                return x
+                return Refined(x, settled = false)
             }
             val next = x.adding(-change, precision = 70)
             if (next.adding(-x, precision = 70).magnitude <
                 BigDecimal(BigInt.ONE, -45) * maxOf(BigDecimal(1), x.magnitude)
             ) {
-                return next.roundedToSignificantDigits(50)
+                return Refined(next.roundedToSignificantDigits(50), settled = true)
             }
             x = next
         }
+        return Refined(x.roundedToSignificantDigits(50), settled = false)
+    }
+
+    /**
+     * A root where the curve only touches the axis (`ln(x/π) = x/π − 1`), which Newton's method only crawls toward: it is
+     * taken of f/f′, which has a simple zero there, with more digits. Kept only if f and its slope are zero there to far
+     * more digits than near a curve that merely comes close, or crosses twice.
+     */
+    private fun touching(expression: Expr, variable: String, start: BigDecimal): BigDecimal? {
+        val precision = 130
+        fun value(x: BigDecimal): BigDecimal? = valueAt(expression, variable, x, precision = precision)
+        val step = BigDecimal(BigInt.ONE, -40)
+        val scale = maxOf(BigDecimal(1), start.magnitude)
+        var x = start
+        for (iteration in 0 until 30) {
+            val f = value(x) ?: return null
+            if (f.isZero) break
+            val above = value(x.adding(step, precision = precision + 40)) ?: return null
+            val below = value(x.adding(-step, precision = precision + 40)) ?: return null
+            val change = try {
+                val slope = above.adding(-below, precision = precision).dividedBy(step + step, precision = precision)
+                val bend = above.adding(below, precision = precision)
+                    .adding(-(f + f), precision = precision)
+                    .dividedBy(step * step, precision = precision)
+                val denominator = (slope * slope).adding(-(f * bend), precision = precision)
+                if (denominator.isZero) return null
+                (f * slope).dividedBy(denominator, precision = precision)
+            } catch (_: MathException) {
+                return null
+            }
+            x = x.adding(-change, precision = precision)
+            if (change.magnitude < BigDecimal(BigInt.ONE, -55) * scale) break
+        }
+        if ((x - start).magnitude > BigDecimal(BigInt.ONE, -4) * scale) return null
+        val f = value(x) ?: return null
+        if (!f.isZero && (f.decimalOrder ?: Int.MIN_VALUE) >= -80) return null
+        val above = value(x.adding(step, precision = precision + 40)) ?: return null
+        val below = value(x.adding(-step, precision = precision + 40)) ?: return null
+        val rise = above.adding(-below, precision = precision)
+        if (!rise.isZero && (rise.decimalOrder ?: Int.MIN_VALUE) >= -90) return null
         return x.roundedToSignificantDigits(50)
     }
 
@@ -285,7 +402,7 @@ internal object NumericEquations {
         for (denominator in 1..24) {
             val scaled = root * BigDecimal(denominator)
             val nearest = scaled.roundedToPlaces(0)
-            // Where the curve only touches the axis (`e^x = x + 1`) the root comes out to few digits, so anything close
+            // Where the curve only touches the axis (`e^x = x + 1`) the root may come out to few digits, so anything close
             // is tried: what decides is whether the fraction solves the equation exactly.
             if ((scaled - nearest).magnitude >= BigDecimal(BigInt.ONE, -6)) continue
             val exactRational = Rational(nearest.floor, BigInt(denominator))

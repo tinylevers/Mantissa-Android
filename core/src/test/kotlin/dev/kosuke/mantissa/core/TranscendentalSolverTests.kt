@@ -252,6 +252,43 @@ class TranscendentalSolverTests {
         }
     }
 
+    private fun assertUnsupported(input: String) {
+        val error = assertThrows(CalculatorException::class.java) { Calculator().solve(input) }
+        assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation), error.error, input)
+    }
+
+    @Test
+    fun aValueTooSmallToWorkOutIsNeitherARootNorLeftOutOfAList() {
+        for (input in listOf(
+            "e^(-1/x)=0",
+            "e^(-1/x)>0",
+            "e^(-1/x)<=0",
+            "e^(-1/x)=10^(-1000)",
+            "e^(-1/(x-1))=0",
+            "2^(-1/x)=0",
+            "exp(3628800*(y-e))=y/7",
+            "exp(((y-e)*10!))<=(y/7)",
+            "exp(10000*(x-3))=x/7",
+        )) {
+            assertUnsupported(input)
+        }
+    }
+
+    @Test
+    fun aCurveThatOnlyComesCloseToTheAxisHasNoRootThere() {
+        for (input in listOf("e^(-1/x^2)=0", "e^x+10^(-50)=x+1", "e^x+10^(-20)=x+1")) {
+            assertUnsupported(input)
+        }
+    }
+
+    @Test
+    fun aRootWhereTheCurveOnlyTouchesTheAxisNeedNotBeAFraction() {
+        assertEquals(listOf("≈1.4142136"), decimals("e^(x-√2)=x-√2+1"))
+        assertEquals(listOf("≈3.1415927"), decimals("ln(x/π)=x/π-1"))
+        assertEquals(listOf("≈1.442695"), decimals("2^x=x*e*ln(2)"))
+        assertEquals(listOf("≈-1.4142136e-10", "≈1.4142136e-10"), decimals("e^x=x+1+10^(-20)"))
+    }
+
     @Test
     fun aLargeExponentDoesNotHideARoot() {
         assertEquals("≈0.99805214", decimals("exp(1000(x-1))=x/7").last())
