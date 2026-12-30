@@ -69,6 +69,19 @@ class PlotFlatTests {
     }
 
     @Test
+    fun theEdgeOfAnUnderflowIsNotMarked() {
+        for (window in listOf(6.0, 100.0)) {
+            for (text in listOf("e^(-1/x)", "e^(-1/x^2)", "e^(-1/abs(x))")) {
+                val marked = points(text, -window, window).filter { it.kind != PlotPoint.Kind.YIntercept }
+                assertEquals(emptyList<PlotPoint>(), marked, "$text within $window")
+            }
+            val turn = points("x*e^(-1/x)", -window, window).single()
+            assertEquals(PlotPoint.Kind.Maximum, turn.kind)
+            assertEquals(-1.0, turn.x, 1e-6)
+        }
+    }
+
+    @Test
     fun aLevelCurveHasNoExtrema() {
         for (text in listOf(
             "sin(x)^2+cos(x)^2",

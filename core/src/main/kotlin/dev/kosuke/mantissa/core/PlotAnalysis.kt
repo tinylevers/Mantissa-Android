@@ -40,7 +40,7 @@ object PlotAnalysis {
         functions.forEachIndexed { index, function ->
             val f = function.evaluate
             val data = sampled[index]
-            val roots = rootsOf(f, data)
+            val roots = rootsOf(f, data, function.bounded)
             for (root in roots) {
                 points.add(PlotPoint(kind = PlotPoint.Kind.Root, x = root, y = 0.0, functionIndex = index))
             }
@@ -162,8 +162,21 @@ object PlotAnalysis {
         }
     }
 
-    private fun rootsOf(f: RealFunction, data: List<Sample>): List<Double> {
-        val roots = ArrayList(zeroSampleRoots(data))
+    /**
+     * Whether the value at [x] is zero only because it is too small to hold, and is so beside it as well: the edge or the
+     * middle of a stretch such as `e^(−1/x)` just right of 0, where there is no one point to mark.
+     */
+    private fun underflows(bounded: (Double) -> Bounded, x: Double, step: Double): Boolean {
+        // A value that rounding brought to zero keeps a bound on its error; one that underflowed has none.
+        fun isNothing(at: Double) = bounded(at).let { it.value == 0.0 && it.error == 0.0 }
+        return isNothing(x) && (isNothing(x - step) || isNothing(x + step))
+    }
+
+    /** [bounded] is the function again with its error bounds, where it is a curve of the graph. */
+    private fun rootsOf(f: RealFunction, data: List<Sample>, bounded: ((Double) -> Bounded)? = null): List<Double> {
+        val step = if (data.size < 2) 0.0 else (data[1].x - data[0].x) * 1e-4
+        fun hasNoPoint(x: Double) = bounded != null && underflows(bounded, x, step)
+        val roots = ArrayList(zeroSampleRoots(data).filterNot { hasNoPoint(it) })
         fun add(x: Double) {
             if (roots.none { abs(it - x) < 1e-9 * maxOf(1.0, abs(x)) }) {
                 roots.add(x)
@@ -198,7 +211,7 @@ object PlotAnalysis {
             val y = f(x)
             // Reject poles where sign changes across an asymptote without values shrinking toward zero. Small is meant
             // next to the values on either side: Γ is 10⁻⁵⁰ between its poles far to the left, and has no root there.
-            if (y.isFinite() && abs(y) <= 1e-6 * maxOf(abs(p.y), abs(q.y))) {
+            if (y.isFinite() && abs(y) <= 1e-6 * maxOf(abs(p.y), abs(q.y)) && !hasNoPoint(x)) {
                 add(x)
             }
         }
@@ -292,6 +305,9 @@ object PlotAnalysis {
                 // Confirm steadiness in a tiny neighbourhood so poles are not mistaken for extrema.
                 val halfSpan = if ((high - low).isFinite()) (high - low) * 0.5 else (high * 0.5 - low * 0.5)
                 val step = halfSpan * 2e-4
+                // A turn lies inside the samples around it: a search that ran to one of them met a jump, not a turn.
+                if (x - low <= step || high - x <= step) continue
+                if (underflows(function.bounded, x, step)) continue
                 val left = f(x - step)
                 val right = f(x + step)
                 val tolerance = 1e-3 * maxOf(1.0, abs(y))

@@ -290,6 +290,11 @@ class TranscendentalSolverTests {
     }
 
     @Test
+    fun aStepOfZerosIsNotOneRoot() {
+        assertUnsupported("floor(x)=0")
+    }
+
+    @Test
     fun twoRootsCloseTogetherAreBothListed() {
         assertEquals(listOf("≈-8.1649658e-21", "≈8.1649658e-21"), decimals("cos(x)+10^(-40)=1+x^2"))
     }
