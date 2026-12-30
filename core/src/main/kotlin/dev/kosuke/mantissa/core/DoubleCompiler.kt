@@ -118,7 +118,7 @@ internal object DoubleCompiler {
             }
 
             is Expr.Product -> {
-                val parts = expression.factors.map { compile(it, xVar, yVar) }
+                val parts = joiningExponentials(expression.factors).map { compile(it, xVar, yVar) }
                 val fn: BoundedFunction = { x, y ->
                     var result = 1.0
                     var error = 0.0
@@ -150,6 +150,17 @@ internal object DoubleCompiler {
                 apply(expression.function, compiled)
             }
         }
+    }
+
+    /**
+     * Powers of e multiplied together as one power of the sum of their exponents. `e^(1000(x − 1))` is held as
+     * `e^(1000x) · e^(−1000)`, whose first factor overflows long before the product does.
+     */
+    private fun joiningExponentials(factors: List<Expr>): List<Expr> {
+        val (exponentials, others) = factors.partition { it is Expr.Power && it.base == Expr.Constant(MathConstant.E) }
+        if (exponentials.size < 2) return factors
+        val exponent = Expr.Sum(exponentials.map { (it as Expr.Power).exponent })
+        return others + Expr.Power(Expr.Constant(MathConstant.E), exponent)
     }
 
     /**

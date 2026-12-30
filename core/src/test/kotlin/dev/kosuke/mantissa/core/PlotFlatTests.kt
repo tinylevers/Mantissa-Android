@@ -57,6 +57,12 @@ class PlotFlatTests {
     }
 
     @Test
+    fun aProductOfPowersOfEDoesNotOverflowPartWay() {
+        val value = Calculator().plotFunctions("e^(1000(x-1))").single().bounded(1.001).value
+        assertEquals(Math.E, value, 1e-9)
+    }
+
+    @Test
     fun aLevelCurveHasNoExtrema() {
         for (text in listOf(
             "sin(x)^2+cos(x)^2",

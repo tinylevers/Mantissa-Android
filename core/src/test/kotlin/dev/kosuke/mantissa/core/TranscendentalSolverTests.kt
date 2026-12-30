@@ -251,4 +251,10 @@ class TranscendentalSolverTests {
             assertEquals(CalculatorError.Unsupported(CalculatorError.UnsupportedKind.Equation), error.error, input)
         }
     }
+
+    @Test
+    fun aLargeExponentDoesNotHideARoot() {
+        assertEquals("≈0.99805214", decimals("exp(1000(x-1))=x/7").last())
+        assertEquals("≈993.08531", decimals("e^(x-1000)=x/10^6").last())
+    }
 }
