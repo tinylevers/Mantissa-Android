@@ -14,8 +14,8 @@ android {
         applicationId = "dev.kosuke.mantissa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.2.11"
+        versionCode = 14
+        versionName = "1.2.12"
     }
 
     androidResources {
