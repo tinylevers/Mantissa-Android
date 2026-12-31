@@ -24,6 +24,13 @@ fun Expr.collect(predicate: (Expr) -> Boolean): List<Expr> {
     return found
 }
 
+/** Whether a step function of [variable] is in the expression: `floor`, `ceil` or `round` (and so `mod`). */
+internal fun Expr.hasSteps(variable: String): Boolean = collectAll { part ->
+    part is Expr.Function &&
+        (part.function == MathFunction.Floor || part.function == MathFunction.Ceil || part.function == MathFunction.Round) &&
+        part.arguments[0].contains(variable)
+}.isNotEmpty()
+
 fun Expr.collectAll(predicate: (Expr) -> Boolean): List<Expr> {
     val found = ArrayList<Expr>()
     fun visit(expression: Expr) {

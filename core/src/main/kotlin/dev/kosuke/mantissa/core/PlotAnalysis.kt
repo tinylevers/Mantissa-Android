@@ -40,7 +40,8 @@ object PlotAnalysis {
         functions.forEachIndexed { index, function ->
             val f = function.evaluate
             val data = sampled[index]
-            val roots = rootsOf(f, data, function.bounded)
+            val steps = function.expression.hasSteps("x")
+            val roots = rootsOf(f, data, function.bounded, steps = steps)
             for (root in roots) {
                 points.add(PlotPoint(kind = PlotPoint.Kind.Root, x = root, y = 0.0, functionIndex = index))
             }
@@ -82,7 +83,9 @@ object PlotAnalysis {
                         Bounded.settled(a.value - b.value, a.error + b.error + rounding).value
                     }
                     val data = samplesOf(difference, from = from, to = to, count = samples)
-                    for (x in rootsOf(difference, data)) {
+                    val steps = functions[first].expression.hasSteps("x") || functions[second].expression.hasSteps("x")
+                    val apart = { x: Double -> Bounded(difference(x), upper(x).error + lower(x).error) }
+                    for (x in rootsOf(difference, data, apart, steps = steps)) {
                         val y = f(x)
                         if (y.isFinite()) {
                             points.add(PlotPoint(kind = PlotPoint.Kind.Intersection, x = x, y = y, functionIndex = first))
@@ -163,19 +166,24 @@ object PlotAnalysis {
     }
 
     /**
-     * Whether the value at [x] is zero only because it is too small to hold, and is so beside it as well: the edge or the
-     * middle of a stretch such as `e^(−1/x)` just right of 0, where there is no one point to mark.
+     * Whether the zero at [x] is no one point, being zero beside it too: a value too small to hold, which has no rounding
+     * bound (`e^(−1/x)` just right of 0), or a level stretch of a step function (`floor x − 2`).
      */
-    private fun underflows(bounded: (Double) -> Bounded, x: Double, step: Double): Boolean {
+    private fun isStretch(bounded: (Double) -> Bounded, x: Double, step: Double, steps: Boolean): Boolean {
         // A value that rounding brought to zero keeps a bound on its error; one that underflowed has none.
-        fun isNothing(at: Double) = bounded(at).let { it.value == 0.0 && it.error == 0.0 }
+        fun isNothing(at: Double) = bounded(at).let { it.value == 0.0 && (steps || it.error == 0.0) }
         return isNothing(x) && (isNothing(x - step) || isNothing(x + step))
     }
 
     /** [bounded] is the function again with its error bounds, where it is a curve of the graph. */
-    private fun rootsOf(f: RealFunction, data: List<Sample>, bounded: ((Double) -> Bounded)? = null): List<Double> {
+    private fun rootsOf(
+        f: RealFunction,
+        data: List<Sample>,
+        bounded: ((Double) -> Bounded)? = null,
+        steps: Boolean = false,
+    ): List<Double> {
         val step = if (data.size < 2) 0.0 else (data[1].x - data[0].x) * 1e-4
-        fun hasNoPoint(x: Double) = bounded != null && underflows(bounded, x, step)
+        fun hasNoPoint(x: Double) = bounded != null && isStretch(bounded, x, step, steps)
         val roots = ArrayList(zeroSampleRoots(data).filterNot { hasNoPoint(it) })
         fun add(x: Double) {
             if (roots.none { abs(it - x) < 1e-9 * maxOf(1.0, abs(x)) }) {
@@ -307,7 +315,7 @@ object PlotAnalysis {
                 val step = halfSpan * 2e-4
                 // A turn lies inside the samples around it: a search that ran to one of them met a jump, not a turn.
                 if (x - low <= step || high - x <= step) continue
-                if (underflows(function.bounded, x, step)) continue
+                if (isStretch(function.bounded, x, step, steps = false)) continue
                 val left = f(x - step)
                 val right = f(x + step)
                 val tolerance = 1e-3 * maxOf(1.0, abs(y))

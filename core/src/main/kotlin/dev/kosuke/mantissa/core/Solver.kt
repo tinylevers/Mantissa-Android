@@ -88,6 +88,9 @@ internal object EquationSolver {
     }
 
     fun solve(expression: Expr, variable: String): Solved? {
+        // A step function is level over whole stretches. What a search finds there is one point of a stretch, and what it
+        // finds elsewhere may be one of endlessly many (`x = floor x`): no list would be right.
+        if (expression.hasSteps(variable)) return null
         val together = expression.together(variable = variable)
         val polynomial = together?.numerator?.polynomial(variable = variable)
         if (together == null || polynomial == null) {

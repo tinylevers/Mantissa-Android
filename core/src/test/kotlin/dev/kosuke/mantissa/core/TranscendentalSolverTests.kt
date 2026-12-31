@@ -290,8 +290,14 @@ class TranscendentalSolverTests {
     }
 
     @Test
-    fun aStepOfZerosIsNotOneRoot() {
-        assertUnsupported("floor(x)=0")
+    fun aStepFunctionOfTheUnknownIsNotSolvedByOnePointOfAStep() {
+        for (input in listOf(
+            "floor(x)=0", "floor(x)=2", "ceil(x)=1", "round(x)=3", "floor(x^2)=4", "floor(e^x)=3", "x=floor(x)",
+            "mod(x,2)=0", "floor(log(x))=2", "floor(x)<2", "floor(x)!=6", "-floor(x)-cos(x)=7x/3",
+        )) {
+            assertUnsupported(input)
+        }
+        assertEquals(listOf("2"), decimals("x*floor(5/2)=4"))
     }
 
     @Test

@@ -82,6 +82,13 @@ class PlotFlatTests {
     }
 
     @Test
+    fun aStepAwayFromZeroHasNoRoots() {
+        for (text in listOf("floor(x)-2", "floor(100x)-7", "floor(x^2)-4", "floor(x)", "round(x/4)")) {
+            assertEquals(emptyList<Double>(), roots(text), text)
+        }
+    }
+
+    @Test
     fun aLevelCurveHasNoExtrema() {
         for (text in listOf(
             "sin(x)^2+cos(x)^2",
