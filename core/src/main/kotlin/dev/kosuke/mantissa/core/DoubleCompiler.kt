@@ -118,7 +118,8 @@ internal object DoubleCompiler {
             }
 
             is Expr.Product -> {
-                val parts = joiningExponentials(expression.factors).map { compile(it, xVar, yVar) }
+                val parts = joinedExponentials(expression.factors, xVar, yVar)
+                    ?: expression.factors.map { compile(it, xVar, yVar) }
                 val fn: BoundedFunction = { x, y ->
                     var result = 1.0
                     var error = 0.0
@@ -153,14 +154,57 @@ internal object DoubleCompiler {
     }
 
     /**
-     * Powers of e multiplied together as one power of the sum of their exponents. `e^(1000(x − 1))` is held as
-     * `e^(1000x) · e^(−1000)`, whose first factor overflows long before the product does.
+     * The parts of a product with its powers of positive numbers worked out as one power of e, when one of them could be
+     * out of range on its own: `e^(1000(x − 1))` is held as `e^(1000x) · e^(−1000)`, and `10^(400(x − 1))` as
+     * `10^(400x) / 10^400`, whose first factor overflows long before the product does. `null` for a product that can be
+     * taken as it is.
      */
-    private fun joiningExponentials(factors: List<Expr>): List<Expr> {
-        val (exponentials, others) = factors.partition { it is Expr.Power && it.base == Expr.Constant(MathConstant.E) }
-        if (exponentials.size < 2) return factors
-        val exponent = Expr.Sum(exponentials.map { (it as Expr.Power).exponent })
-        return others + Expr.Power(Expr.Constant(MathConstant.E), exponent)
+    private fun joinedExponentials(factors: List<Expr>, xVar: String, yVar: String?): List<BoundedFunction>? {
+        val exponents = ArrayList<Expr>()
+        val others = ArrayList<Expr>()
+        var scale = Rational(1)
+        var varies = false
+        for (factor in factors) {
+            if (factor is Expr.Number) {
+                scale *= factor.value
+                continue
+            }
+            var exponent: Expr? = null
+            var logarithm: Expr? = null
+            if (factor is Expr.Power) {
+                val base = factor.base
+                if (base == Expr.Constant(MathConstant.E)) {
+                    exponent = factor.exponent
+                } else if (base is Expr.Number && base.value.signum > 0) {
+                    exponent = factor.exponent
+                    logarithm = Expr.Function(MathFunction.Ln, listOf(base))
+                }
+            }
+            if (exponent == null) {
+                others.add(factor)
+                continue
+            }
+            varies = varies || exponent.contains(xVar) || (yVar != null && exponent.contains(yVar))
+            exponents.add(if (logarithm == null) exponent else Expr.Product(listOf(logarithm, exponent)))
+        }
+        if (!varies || scale.signum == 0) return null
+        val size = BigDecimal.fromRational(scale, precision = 20).magnitude
+        if (exponents.size <= 1 && abs(size.decimalOrder ?: 0) <= 100) return null
+        val shift = try {
+            size.ln(precision = 20).doubleValue
+        } catch (_: MathException) {
+            return null
+        }
+
+        val total = compile(Expr.Sum(exponents), xVar, yVar)
+        val sign = if (scale.signum < 0) -1.0 else 1.0
+        val power: BoundedFunction = { x, y ->
+            val sum = total(x, y)
+            val exponent = Bounded.settled(sum.value + shift, sum.error + EPSILON * (abs(sum.value) + abs(shift)))
+            val value = through(exponent) { exp(it) }
+            Bounded(sign * value.value, value.error)
+        }
+        return listOf(power) + others.map { compile(it, xVar, yVar) }
     }
 
     /**

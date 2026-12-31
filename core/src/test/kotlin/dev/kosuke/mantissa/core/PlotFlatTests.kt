@@ -89,6 +89,19 @@ class PlotFlatTests {
     }
 
     @Test
+    fun aLargePowerIsNotUndefinedWhereOneFactorIsOutOfRange() {
+        for ((text, x, expected) in listOf(
+            Triple("2^(1000(x-1))", 1.001, 2.0),
+            Triple("10^(400(x-1))", 1.0, 1.0),
+            Triple("-3*e^(x-1000)", 1000.0, -3.0),
+            Triple("e^(1000x)*2^(-1000)", 0.0, 9.332636185032189e-302),
+        )) {
+            val value = Calculator().plotFunctions(text).single().bounded(x).value
+            assertEquals(expected, value, 1e-9 * kotlin.math.abs(expected), text)
+        }
+    }
+
+    @Test
     fun aLevelCurveHasNoExtrema() {
         for (text in listOf(
             "sin(x)^2+cos(x)^2",

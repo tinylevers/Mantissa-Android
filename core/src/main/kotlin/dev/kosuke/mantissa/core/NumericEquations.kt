@@ -25,6 +25,9 @@ internal object NumericEquations {
     private const val SAMPLES: Int = 8000
     private const val POLE = "pole"
 
+    /** A root nearer 0 than this is given only when its digits are shown to be right beside its own size. */
+    private val tiny = BigDecimal(BigInt.ONE, -25)
+
     fun solve(expression: Expr, variable: String): List<SolvedValue>? {
         val plotted = if (variable == "x") {
             expression
@@ -53,16 +56,21 @@ internal object NumericEquations {
 
         val values = ArrayList<SolvedValue>()
         val missed = ArrayList<Double>()
+        var unsure = false
+        fun root(from: BigDecimal): SolvedValue? = root(expression, variable, from) { unsure = true }
+        // A root at 0 is found only to the accuracy of the bisection. From there Newton's method gains 25 digits a step,
+        // too few for a root such as that of x·eˣ = 10⁻⁸⁰⁰, so it starts at 0 where there is a value at 0.
+        val zeroHasValue = valueAt(expression, variable, BigDecimal(0), precision = 60) != null
         for (x in found) {
-            val start = BigDecimal.parse(x.toString()) ?: continue
-            val root = root(expression, variable, start)
-            if (root != null) {
-                values.add(root)
+            val start = if (abs(x) < 1e-14 && zeroHasValue) BigDecimal(0) else BigDecimal.parse(x.toString()) ?: continue
+            val value = root(start)
+            if (value != null) {
+                values.add(value)
                 // At a turn the curve may cross twice, so close together that the samples saw one zero: the other root is
                 // looked for as far on the other side.
-                val first = root.approximation?.real
+                val first = value.approximation?.real
                 if (first != null && turns.any { abs(it - x) <= 1e-9 * max(1.0, abs(x)) }) {
-                    root(expression, variable, start + start - first)?.let(values::add)
+                    root(start + start - first)?.let(values::add)
                 }
                 continue
             }
@@ -72,7 +80,7 @@ internal object NumericEquations {
                 emptyList()
             } else {
                 val aside = BigDecimal(BigInt.ONE, -7) * maxOf(BigDecimal(1), start.magnitude)
-                listOf(start + aside, start - aside).mapNotNull { root(expression, variable, it) }
+                listOf(start + aside, start - aside).mapNotNull(::root)
             }
             if (beside.isEmpty()) missed.add(x) else values.addAll(beside)
         }
@@ -80,6 +88,9 @@ internal object NumericEquations {
         // there is a root that cannot be given, and a list without it would be only a part of the answer.
         val inDoubles = DoubleCompiler.compile(plotted)
         if (missed.any { x -> crosses(expression, variable, inDoubles, x) && values.none { isNear(it, x) } }) return null
+        // Something is zero, or close to it, next to 0, and no root there could be given: a list would be only a part of
+        // the answer.
+        if (unsure && values.none { it.approximation?.real?.let { real -> real.magnitude < tiny } == true }) return null
         return if (values.isEmpty()) null else EquationSolver.sortedAndDistinct(values)
     }
 
@@ -101,8 +112,11 @@ internal object NumericEquations {
         return abs(approximation.doubleValue - x) <= 1e-6 * max(1.0, abs(x))
     }
 
-    /** The root that Newton's method reaches from [start], or `null` when it reaches none. */
-    private fun root(expression: Expr, variable: String, start: BigDecimal): SolvedValue? {
+    /**
+     * The root that Newton's method reaches from [start], or `null` when it reaches none. [onUnsure] is told when it ends so
+     * near 0 that its digits cannot be told (`cosh x = 1 + 10⁻⁷⁰`).
+     */
+    private fun root(expression: Expr, variable: String, start: BigDecimal, onUnsure: () -> Unit): SolvedValue? {
         val newton = refine(expression, variable, start = start) ?: return null
         var refined = newton.root
         var exact: SolvedValue? = null
@@ -123,7 +137,35 @@ internal object NumericEquations {
         // An underflow looks like zero to every check: a point where the value cannot be worked out is not a root.
         val at = solved.approximation?.real ?: return null
         if (valueAt(expression, variable, at, precision = 60) == null) return null
-        return if (TranscendentalSolver.verifies(solved, expression, variable)) solved else null
+        if (!TranscendentalSolver.verifies(solved, expression, variable)) return null
+        // Next to 0 a small value is no sign of a root: the value has to change sign within a part in a million of it.
+        if (solved.exact == null && at.magnitude < tiny &&
+            (hasGamma(expression) || !changesSignBeside(expression, variable, at))
+        ) {
+            onUnsure()
+            return null
+        }
+        return solved
+    }
+
+    /**
+     * Whether a gamma or beta function is in the expression. They are not worked out to the hundreds of digits that a root
+     * next to 0 takes (`Γ(x + 1) − 1 + x = 10⁻³⁰⁰`).
+     */
+    private fun hasGamma(expression: Expr): Boolean = expression.collectAll { part ->
+        part is Expr.Function && part.function in setOf(
+            MathFunction.Gamma, MathFunction.Gammainc, MathFunction.Gammaincinv,
+            MathFunction.Betainc, MathFunction.Betaincinv,
+        )
+    }.isNotEmpty()
+
+    /** Whether the value has opposite signs, neither of them zero, a part in a million below and above [x]. */
+    private fun changesSignBeside(expression: Expr, variable: String, x: BigDecimal): Boolean {
+        if (x.isZero) return false
+        val step = BigDecimal(BigInt.ONE, -6) * x
+        val below = valueAt(expression, variable, x.adding(-step, precision = 70), precision = 60) ?: return false
+        val above = valueAt(expression, variable, x.adding(step, precision = 70), precision = 60) ?: return false
+        return !below.isZero && !above.isZero && below.isNegative != above.isNegative
     }
 
     /** Whether the value is zero at [x] or has opposite signs just below and just above it. */
@@ -316,13 +358,23 @@ internal object NumericEquations {
      * subtracting two of them exactly would build an integer with millions of digits, so such a value is given up on.
      */
     private fun valueAt(expression: Expr, variable: String, x: BigDecimal, precision: Int): BigDecimal? {
+        // Next to 0 the number is lost in a sum with larger ones (`ln(1 + x)`, `cos x − 1`) unless there are digits to
+        // hold it, twice over for what goes with its square.
+        var digits = precision
+        var limit = 1000
+        val size = x.decimalOrder
+        if (!x.isZero && x.magnitude < tiny && size != null) {
+            digits += 2 * min(-size, 600)
+            // What is left over beside a root that small (x³ beside 10⁻⁴⁰⁰) is that much smaller itself.
+            limit += 3 * min(-size, 600)
+        }
         val result = try {
-            expression.approximation(precision = precision, values = mapOf(variable to x))
+            expression.approximation(precision = digits, values = mapOf(variable to x))
         } catch (_: MathException) {
             return null
         }
         val order = result.decimalOrder
-        return if (order != null && abs(order) > 1000) null else result
+        return if (order != null && abs(order) > limit) null else result
     }
 
     private data class Refined(
@@ -354,10 +406,19 @@ internal object NumericEquations {
                 return Refined(x, settled = false)
             }
             val next = x.adding(-change, precision = 70)
-            if (next.adding(-x, precision = 70).magnitude <
-                BigDecimal(BigInt.ONE, -45) * maxOf(BigDecimal(1), x.magnitude)
-            ) {
-                return Refined(next.roundedToSignificantDigits(50), settled = true)
+            val moved = next.adding(-x, precision = 70).magnitude
+            if (moved < BigDecimal(BigInt.ONE, -45) * maxOf(BigDecimal(1), x.magnitude)) {
+                // Next to 0 so small a step says little: `x + x³ + sin x = 10⁻¹⁰⁰` is still a thousand times away there.
+                // The step has to be small beside the number itself.
+                if (next.magnitude >= tiny || moved <= next.magnitude * BigDecimal(BigInt.ONE, -20)) {
+                    return Refined(next.roundedToSignificantDigits(50), settled = true)
+                }
+                // Each step leaves a smaller remainder of nothing: the root is 0 itself.
+                if (next.magnitude <= x.magnitude * BigDecimal(BigInt.ONE, -20) &&
+                    isExactRoot(Expr.Number(Rational(0)), expression, variable)
+                ) {
+                    return Refined(BigDecimal(0), settled = true)
+                }
             }
             x = next
         }

@@ -290,6 +290,38 @@ class TranscendentalSolverTests {
     }
 
     @Test
+    fun twoRootsCloseTogetherAreBothListed() {
+        assertEquals(listOf("≈-8.1649658e-21", "≈8.1649658e-21"), decimals("cos(x)+10^(-40)=1+x^2"))
+    }
+
+    @Test
+    fun aLargeExponentDoesNotHideARoot() {
+        assertEquals(listOf("≈3.5531712e-434", "≈0.99805214"), decimals("exp(1000(x-1))=x/7"))
+        assertEquals(listOf("≈5.0759589e-429", "≈993.08531"), decimals("e^(x-1000)=x/10^6"))
+        assertEquals(listOf("≈6.5328453e-301", "≈0.99718858"), decimals("2^(1000(x-1))=x/7"))
+        assertEquals(listOf("≈7e-400", "≈0.99788496"), decimals("10^(400(x-1))=x/7"))
+    }
+
+    // Leading order gives each of these: the value over the slope at 0.
+    @Test
+    fun aRootNextToZeroHasItsOwnDigits() {
+        assertEquals(listOf("≈5e-101"), decimals("x+x^3+sin(x)=10^(-100)"))
+        assertEquals(listOf("≈5e-81"), decimals("ln(1+x)+x=10^(-80)"))
+        assertEquals(listOf("≈5e-91", "≈1.6175453"), decimals("sin(x)+x=x^2+10^(-90)"))
+        assertEquals(listOf("≈4.698411e-501"), decimals("erf(x)+x=10^(-500)"))
+        assertEquals(listOf("≈5e-401"), decimals("x+sin(x)=10^(-400)"))
+        assertEquals(listOf("≈1e-800"), decimals("x*e^x=10^(-800)"))
+        assertEquals(listOf("≈-1.8954943", "0", "≈1.8954943"), decimals("sin(x)=x/2"))
+    }
+
+    @Test
+    fun aRootNextToZeroWhoseDigitsCannotBeToldIsNotGiven() {
+        for (input in listOf("cosh(x)=1+10^(-70)", "cos(x)+10^(-80)=1+x^2", "gamma(x+1)-1+x=10^(-300)")) {
+            assertUnsupported(input)
+        }
+    }
+
+    @Test
     fun aStepFunctionOfTheUnknownIsNotSolvedByOnePointOfAStep() {
         for (input in listOf(
             "floor(x)=0", "floor(x)=2", "ceil(x)=1", "round(x)=3", "floor(x^2)=4", "floor(e^x)=3", "x=floor(x)",
@@ -298,16 +330,5 @@ class TranscendentalSolverTests {
             assertUnsupported(input)
         }
         assertEquals(listOf("2"), decimals("x*floor(5/2)=4"))
-    }
-
-    @Test
-    fun twoRootsCloseTogetherAreBothListed() {
-        assertEquals(listOf("≈-8.1649658e-21", "≈8.1649658e-21"), decimals("cos(x)+10^(-40)=1+x^2"))
-    }
-
-    @Test
-    fun aLargeExponentDoesNotHideARoot() {
-        assertEquals("≈0.99805214", decimals("exp(1000(x-1))=x/7").last())
-        assertEquals("≈993.08531", decimals("e^(x-1000)=x/10^6").last())
     }
 }
