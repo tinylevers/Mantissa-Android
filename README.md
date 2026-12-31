@@ -36,10 +36,11 @@ Answers that differ because a fault has been fixed here and not yet in the iOS a
 
 - A root where the curve only touches the axis is found: `e^x = x + 1` gives 0, `ln(x) = x - 1` gives 1 and `ln(x/π) = x/π - 1` gives ≈ 3.1415927.
 - A curve that only comes close to the axis is given no root (`e^(-1/x) = 0`). Where an equation has a root whose value is too small to work out, it is reported as not supported.
-- Graphs and roots with large exponents are not lost: `exp(1000(x-1)) = x/7` also gives the root near 0.998.
+- Graphs and roots with large exponents are not lost: `exp(1000(x-1)) = x/7` gives both its roots, and `10^(400(x-1))` is drawn.
+- A root next to 0 has its own digits (`x + x^3 + sin(x) = 10^(-100)` gives ≈ 5×10⁻¹⁰¹), or the equation is reported as not supported.
 - Equations whose solutions lie beside every pole of the gamma function, such as `gamma(x) = 1`, are reported as not supported instead of listing only some.
 - The graph of `1/gamma(x)` marks all its zeros.
-- No root or turn is marked where a graph is zero over a stretch or too small to hold: near the root of `(x+1)^300`, beside 0 in `e^(-1/x)` or on a step of `floor x`. `floor(x) = 0` is reported as not supported instead of being given one point of the step.
+- No root or turn is marked where a graph is zero over a stretch or too small to hold: near the root of `(x+1)^300`, beside 0 in `e^(-1/x)` or on a step of `floor x`.
 - A determinant of up to 6 rows with roots or constants in it is a plain sum of products, not a nested fraction.
 - Matrices and systems of equations with many different roots or constants, which would run for minutes or never end, are given up on: they are reported as too large or as not supported.
 - An exact answer too large to write out (such as the roots of some systems with many square roots) is shown as a decimal only, or reported as too large where it has no decimal.
